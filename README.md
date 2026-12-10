@@ -7,7 +7,7 @@
 **Full Virtual Reality mod for Dark Messiah of Might & Magic: 6DoF head and hand tracking, physical melee combat, bow drawing and immersive spellcasting.**
 
 [![Status](https://img.shields.io/badge/Status-Work%20in%20progress-FF8C00?style=for-the-badge&labelColor=11151C)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
-[![Progress](https://img.shields.io/badge/Progress%20to%201.0-60%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
+[![Progress](https://img.shields.io/badge/Progress%20to%201.0-70%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20(x86)-29B6F6?style=for-the-badge&labelColor=11151C&logo=windows&logoColor=white)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
 [![OpenXR](https://img.shields.io/badge/OpenXR-1.0-00FF38?style=for-the-badge&labelColor=11151C)](https://www.khronos.org/openxr/)
 [![License](https://img.shields.io/github/license/Jessy-JNKZ/Dark-Messiah-VR?style=for-the-badge&color=A820FF&labelColor=11151C)](LICENSE)
@@ -48,7 +48,7 @@
 ## 📊 Progress to version 1.0
 
 ```
-█████████████████░░░░░░░░░░░  ~60 %
+███████████████████░░░░░░░░░  ~70 %
 ```
 
 | Area | State |
@@ -57,12 +57,14 @@
 | 6DoF head tracking | ✅ Done |
 | HUD and menus on a floating 3D plane | ✅ Done |
 | Controllers: movement, aiming, interaction | ✅ Done |
-| Bow (hand-drawn string) and sword gestures | 🟨 Working, being refined |
-| Player body and arms (IK, height / arm-length calibration) | 🟨 In progress |
-| Spellcasting with the hands | 🟨 In progress |
+| Bow (hand-drawn string) | ✅ Done |
+| Sword gestures (strikes, heavy attack, parry) | 🟨 Working, being refined |
+| Player body and arms (IK, height / arm-length calibration) | ✅ Done |
+| Spellcasting with the hands | 🟨 To be tested |
 | In-VR settings menu | 🟨 In progress |
-| Physical melee polish (kicks, blocking, hit feedback) | ⬜ Planned |
-| Comfort options (turning, vignette, locomotion variants) | ⬜ Planned |
+| Kicks | ✅ Kept as is |
+| Comfort options: smooth / snap turning, vignette | 🟨 Added, being tested |
+| Extra locomotion variants | ⬜ Planned |
 | Performance pass and wider headset testing | ⬜ Planned |
 | Installer / packaged release | ⬜ Planned |
 

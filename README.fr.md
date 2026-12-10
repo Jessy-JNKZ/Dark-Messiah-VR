@@ -7,7 +7,7 @@
 **Mod de réalité virtuelle complète pour Dark Messiah of Might & Magic : suivi 6DoF de la tête et des mains, combat physique au corps à corps, tir à l'arc et sorts immersifs.**
 
 [![Statut](https://img.shields.io/badge/Statut-En%20d%C3%A9veloppement-FF8C00?style=for-the-badge&labelColor=11151C)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
-[![Progression](https://img.shields.io/badge/Progression%20vers%201.0-60%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progression-vers-la-version-10)
+[![Progression](https://img.shields.io/badge/Progression%20vers%201.0-70%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progression-vers-la-version-10)
 [![Plateforme](https://img.shields.io/badge/Plateforme-Windows%20(x86)-29B6F6?style=for-the-badge&labelColor=11151C&logo=windows&logoColor=white)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
 [![OpenXR](https://img.shields.io/badge/OpenXR-1.0-00FF38?style=for-the-badge&labelColor=11151C)](https://www.khronos.org/openxr/)
 [![Licence](https://img.shields.io/github/license/Jessy-JNKZ/Dark-Messiah-VR?style=for-the-badge&color=A820FF&labelColor=11151C&label=Licence)](LICENSE)
@@ -48,7 +48,7 @@
 ## 📊 Progression vers la version 1.0
 
 ```
-█████████████████░░░░░░░░░░░  ~60 %
+███████████████████░░░░░░░░░  ~70 %
 ```
 
 | Domaine | État |
@@ -57,12 +57,14 @@
 | Suivi de tête 6DoF | ✅ Terminé |
 | HUD et menus sur un plan 3D flottant | ✅ Terminé |
 | Manettes : déplacement, visée, interaction | ✅ Terminé |
-| Arc (corde tirée à la main) et gestes d'épée | 🟨 Fonctionnel, en affinage |
-| Corps et bras du joueur (IK, calibrage taille / longueur des bras) | 🟨 En cours |
-| Sorts lancés avec les mains | 🟨 En cours |
+| Arc (corde tirée à la main) | ✅ Terminé |
+| Gestes d'épée (coups, attaque lourde, parade) | 🟨 Fonctionnel, en affinage |
+| Corps et bras du joueur (IK, calibrage taille / longueur des bras) | ✅ Terminé |
+| Sorts lancés avec les mains | 🟨 À tester |
 | Menu de réglages en VR | 🟨 En cours |
-| Combat physique : finitions (coups de pied, parade, retours de coups) | ⬜ Prévu |
-| Options de confort (rotation, vignette, variantes de déplacement) | ⬜ Prévu |
+| Coups de pied | ✅ Conservés tels quels |
+| Options de confort : rotation fluide / par crans, vignette | 🟨 Ajoutées, en test |
+| Variantes de déplacement supplémentaires | ⬜ Prévu |
 | Optimisation et tests sur d'autres casques | ⬜ Prévu |
 | Installeur / version packagée | ⬜ Prévu |
 
