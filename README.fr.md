@@ -62,23 +62,90 @@
 
 ## 📋 Prérequis
 
-- Windows 10 / 11
-- **Dark Messiah of Might and Magic – Single Player** (Steam)
-- **[wiltOS Mod Launcher](https://www.moddb.com/)** et le mod **DarkMessiah-AdvancedSDK**, chargé en premier
-- Un runtime OpenXR (SteamVR, Meta/Oculus, Virtual Desktop…) et un casque. Développé et testé avec un **Meta Quest 3**.
+| Prérequis | Détails |
+| :--- | :--- |
+| **Système** | Windows 10 / 11 |
+| **Jeu** | [Dark Messiah of Might and Magic – Single Player](https://store.steampowered.com/app/2100/) sur Steam (version 32 bits, `mm.exe`) |
+| **Casque** | Tout casque OpenXR. Développé et testé avec un **Meta Quest 3** (SteamVR / Virtual Desktop) |
+| **Runtime OpenXR** | **SteamVR** (défini comme runtime OpenXR actif), ou le runtime Meta / Oculus |
+| **Lanceur de mods** | [wiltOS Dark Messiah Mod Launcher](https://www.moddb.com/games/dark-messiah-of-might-magic/downloads) |
+| **Socle de mods** | [DarkMessiah-AdvancedSDK-Mod-Files](https://github.com/KingDavidW/DarkMessiah-AdvancedSDK-Mod-Files) (à charger en premier) |
+| **Textures HD** *(optionnel)* | [Dark Messiah Enhanced (DME)](https://www.nexusmods.com/darkmessiahofmightandmagic/mods/60) |
 
 ---
 
-## 🚀 Installation
+## 🚀 Installation (pas à pas)
 
-1. Compilez le mod (voir ci-dessous) ou prenez une release quand elle sera publiée.
-2. Copiez le résultat dans `Dark Messiah Might and Magic Single Player\_mods\dark_messiah_vr` :
-   - `bin\dark_messiah_vr.dll`
+> Une version packagée arrive bientôt. D'ici là, compilez le mod vous-même (voir [Compiler depuis les sources](#️-compiler-depuis-les-sources)) : la compilation déploie les fichiers pour vous. Les étapes ci-dessous décrivent l'arborescence finale.
+
+### 1. Installer le wiltOS Mod Launcher
+
+1. Téléchargez le lanceur sur la [page de téléchargements ModDB](https://www.moddb.com/games/dark-messiah-of-might-magic/downloads).
+2. Ouvrez le dossier du jeu (Steam → clic droit sur le jeu → *Gérer* → *Parcourir les fichiers locaux*).
+3. **Sauvegardez `mm.exe`**, puis extrayez l'archive du lanceur dans le dossier du jeu et **écrasez** les fichiers quand c'est demandé.
+4. Lancez le jeu depuis Steam une fois. Si rien ne se passe, lancez `mm.exe` directement depuis le dossier du jeu et choisissez *Launch with Mods* : le jeu peut se fermer, c'est normal (il applique le correctif). Steam fonctionnera ensuite normalement.
+
+### 2. Installer l'Advanced SDK
+
+1. Téléchargez [DarkMessiah-AdvancedSDK-Mod-Files](https://github.com/KingDavidW/DarkMessiah-AdvancedSDK-Mod-Files) (*Code → Download ZIP*).
+2. Dans le dossier du jeu, créez `_mods\advanced_sdk` et extrayez-y le contenu de l'archive.
+
+### 3. Installer Dark Messiah VR
+
+1. Créez le dossier `_mods\dark_messiah_vr` dans le dossier du jeu.
+2. Copiez-y :
    - `info.json`
-   - éventuellement `DarkMessiahVR.exe`, le lanceur en un clic
-3. Lancez le jeu avec le **wiltOS Mod Launcher**, mod activé, casque connecté.
+   - `bin\dark_messiah_vr.dll` (dans un sous-dossier `bin`)
+   - `DarkMessiahVR.exe` *(lanceur en un clic, optionnel)*
 
-> L'étape de compilation ci-dessous fait cette copie pour vous.
+Arborescence attendue :
+
+```
+Dark Messiah Might and Magic Single Player\
+├── mm.exe
+└── _mods\
+    ├── advanced_sdk\            ← Advanced SDK (premier dans la liste des mods)
+    └── dark_messiah_vr\
+        ├── info.json
+        ├── DarkMessiahVR.exe    ← lanceur optionnel
+        └── bin\
+            └── dark_messiah_vr.dll
+```
+
+### 4. Optionnel : textures HD (Dark Messiah Enhanced)
+
+Le pack de textures HD **n'est pas** inclus dans ce projet et **n'est pas nécessaire**. Si vous le souhaitez, téléchargez-le sur la [page DME de Nexus Mods](https://www.nexusmods.com/darkmessiahofmightandmagic/mods/60) et suivez les instructions qui y sont données. Le pack est composé de plusieurs fichiers ; sur la page DME, prenez-les tous :
+
+- `DME - Part 1`
+- `DME - Part 2`
+- `Update to 2.0`
+- `Spells and etc.`
+
+> Faites d'abord une sauvegarde de votre jeu (au moins du dossier `mm`). Le pack pèse plusieurs gigaoctets.
+
+### 5. Lancer le jeu en VR
+
+1. Démarrez votre runtime VR et mettez le casque (SteamVR lancé, ou Meta Link / Virtual Desktop connecté).
+2. Lancez le jeu avec le lanceur wiltOS (via Steam ou `mm.exe`) et choisissez **Launch with Mods**.
+3. Dans la liste des mods, vérifiez que **Advanced SDK est en premier**, puis **Dark Messiah VR** en dessous, les deux activés.
+4. Cliquez sur **Launch with Mods**. Le jeu apparaît dans le casque.
+
+Avec le `DarkMessiahVR.exe` optionnel, les étapes 2 à 4 se font en un clic (il demande une fois les droits administrateur pour créer une tâche planifiée, puis lance le jeu et appuie sur *Launch with Mods* à votre place).
+
+### 6. Premier lancement
+
+- Tenez-vous debout, face devant, et suivez le **calibrage des bras** affiché dans le casque (bras en croix, les deux gâchettes). Il règle votre taille et la longueur de vos bras.
+- Ouvrez le panneau de **réglages VR** par un clic du stick gauche. Les réglages sont enregistrés dans `_mods\dark_messiah_vr\dark_messiah_vr.ini`.
+- En cas de problème, joignez `_mods\dark_messiah_vr\dark_messiah_vr.log` à votre signalement.
+
+### Dépannage
+
+| Problème | À essayer |
+| :--- | :--- |
+| Le jeu ne démarre pas depuis Steam | Lancez `mm.exe` directement une fois et choisissez *Launch with Mods* (voir étape 1). |
+| Rien ne s'affiche dans le casque | Vérifiez que le runtime est bien le runtime OpenXR actif (SteamVR → Paramètres → OpenXR → *Définir SteamVR comme runtime OpenXR*) et qu'il était lancé **avant** le jeu. |
+| Le mod ne se charge pas | Vérifiez l'ordre des mods : **Advanced SDK en premier**. Vérifiez que `bin\dark_messiah_vr.dll` existe. |
+| La recompilation n'arrive pas à copier la DLL | `mm.exe` tourne encore et verrouille la DLL : fermez le jeu. |
 
 ---
 
