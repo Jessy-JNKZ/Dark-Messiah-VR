@@ -22,6 +22,17 @@
 
 ---
 
+## 📸 Aperçu
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/inventory.jpg" alt="Inventaire, compétences et barre d'objets sur des panneaux 3D flottants, avec le rayon de pointage de la manette"><br><sub>Inventaire, compétences et barre d'objets sur des panneaux 3D flottants, avec le rayon de pointage de la manette</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/wrist-gauges.jpg" alt="Jauges de vie et de mana sur le dos de la main gauche"><br><sub>Jauges de vie et de mana sur le dos de la main gauche</sub></td>
+  </tr>
+</table>
+
+---
+
 ## 📊 Progression vers la version 1.0
 
 ```

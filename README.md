@@ -22,6 +22,17 @@
 
 ---
 
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/inventory.jpg" alt="Inventory, skills and hotbar on floating 3D panels, with the laser pointer of the controller"><br><sub>Inventory, skills and hotbar on floating 3D panels, with the laser pointer of the controller</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/wrist-gauges.jpg" alt="Health and mana gauges on the back of the left hand"><br><sub>Health and mana gauges on the back of the left hand</sub></td>
+  </tr>
+</table>
+
+---
+
 ## 📊 Progress to version 1.0
 
 ```
