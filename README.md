@@ -26,8 +26,20 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="images/screenshots/inventory.jpg" alt="Inventory, skills and hotbar on floating 3D panels, with the laser pointer of the controller"><br><sub>Inventory, skills and hotbar on floating 3D panels, with the laser pointer of the controller</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/hud-inventory.jpg" alt="HUD, inventory and skills on floating 3D panels"><br><sub>HUD, inventory and skills on floating 3D panels</sub></td>
     <td align="center" width="50%"><img src="images/screenshots/wrist-gauges.jpg" alt="Health and mana gauges on the back of the left hand"><br><sub>Health and mana gauges on the back of the left hand</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/belt-wheel.jpg" alt="Item belt selection wheel, chosen with the right hand"><br><sub>Item belt selection wheel, chosen with the right hand</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/sword.jpg" alt="Sword held in the right hand, left hand free and animated"><br><sub>Sword held in the right hand, left hand free and animated</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/bow.jpg" alt="Bow drawn: the arrow and string follow both hands"><br><sub>Bow drawn: the arrow and string follow both hands</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/interaction.jpg" alt="Interaction prompt on world objects (Grip to use)"><br><sub>Interaction prompt on world objects (Grip to use)</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/grab.jpg" alt="Grabbing and pointing at the world with animated fingers"><br><sub>Grabbing and pointing at the world with animated fingers</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/chain.jpg" alt="Hand holding a chain, in the dungeon"><br><sub>Hand holding a chain, in the dungeon</sub></td>
   </tr>
 </table>
 

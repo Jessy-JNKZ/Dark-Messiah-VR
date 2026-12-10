@@ -26,8 +26,20 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="images/screenshots/inventory.jpg" alt="Inventaire, compétences et barre d'objets sur des panneaux 3D flottants, avec le rayon de pointage de la manette"><br><sub>Inventaire, compétences et barre d'objets sur des panneaux 3D flottants, avec le rayon de pointage de la manette</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/hud-inventory.jpg" alt="HUD, inventaire et compétences sur des panneaux 3D flottants"><br><sub>HUD, inventaire et compétences sur des panneaux 3D flottants</sub></td>
     <td align="center" width="50%"><img src="images/screenshots/wrist-gauges.jpg" alt="Jauges de vie et de mana sur le dos de la main gauche"><br><sub>Jauges de vie et de mana sur le dos de la main gauche</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/belt-wheel.jpg" alt="Roue de sélection de la barre d'objets, choisie avec la main droite"><br><sub>Roue de sélection de la barre d'objets, choisie avec la main droite</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/sword.jpg" alt="Épée tenue dans la main droite, main gauche libre et animée"><br><sub>Épée tenue dans la main droite, main gauche libre et animée</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/bow.jpg" alt="Arc tendu : la flèche et la corde suivent les deux mains"><br><sub>Arc tendu : la flèche et la corde suivent les deux mains</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/interaction.jpg" alt="Indication d'interaction sur les objets du monde (Grip pour utiliser)"><br><sub>Indication d'interaction sur les objets du monde (Grip pour utiliser)</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/grab.jpg" alt="Saisir et pointer le monde avec des doigts animés"><br><sub>Saisir et pointer le monde avec des doigts animés</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/chain.jpg" alt="Main qui tient une chaîne, dans le donjon"><br><sub>Main qui tient une chaîne, dans le donjon</sub></td>
   </tr>
 </table>
 
