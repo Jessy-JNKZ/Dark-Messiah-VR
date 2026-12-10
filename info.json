@@ -1,0 +1,10 @@
+{
+	"name"				    :	"Dark Messiah VR",
+	"description"		    :	"OpenXR 6DoF VR mod for Dark Messiah of Might and Magic",
+	"author"			    :	"Darythas",
+	"website"			    : 	"https://github.com/Jessy-JNKZ/Dark-Messiah-VR",
+	"version"				:	"M1-0.1.0",
+	"launch_parameters"		:	["-novid"],
+	"gameinfo_parameters"	:	[],
+    "modules"               :   ["dark_messiah_vr.dll"]
+}

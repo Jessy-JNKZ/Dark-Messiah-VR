@@ -1,0 +1,36 @@
+#pragma once
+namespace dmvr {
+void Input_Configure(bool enabled, float turnPxPerSec);
+// A appeler a chaque Present : lit les manettes (Xr_GetInput) et injecte clavier/souris dans le jeu.
+void Input_Tick();
+void Input_SetFitHmd(bool on, int height);
+// dllmain.cpp : ecrit la resolution adaptee au casque dans le registre du jeu (prochain lancement) et memorise le champ de vision
+void Cfg_FitGameRes(bool on, int height, float halfH, float halfV);   // rendu adapte au casque : resolution du jeu au format des yeux
+// Ajoute un angle (degres, positif = gauche) au lacet du joueur (angles du moteur).
+void Input_AddYaw(float deg);
+void Input_SetYaw(float deg);   // lacet absolu du joueur (degres)
+void Input_SetSnapDeg(float deg);
+void Input_SetRoomMove(int fwd, int left);   // deplacement demande par le suivi du corps (-1/0/1), applique si le stick gauche est au repos
+bool Input_RoomMoveActive();                  // vrai si ces touches sont (ou viennent d'etre) appliquees
+// Epee : coup declenche par un geste rapide de la main droite (vitesse en m/s, relative a la tete).
+// heavy : lever l'epee puis frapper = attaque lourde ; parry : epee en travers devant soi = parade.
+void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime);
+// true pendant qu'un geste d'epee maintient une action (parade, charge, coup) : la pose des doigts/de l'arme n'est pas memorisee.
+bool Input_GestureHeld();
+void Input_SetHeavyHaptics(bool on);
+// Arc : halo + vibrations de tension de la corde ; drawTime = temps de tension pour un tir a pleine puissance (s).
+void Input_SetBowFx(bool on, float drawTime);
+// Alertes PV/mana bas (halos, anneau lumineux, battement de coeur) : seuils en % du maximum.
+void Input_SetAlerts(bool on, float hpPct, float manaPct);
+// Delai (ms) sans molette apres lequel la barre d'objets est consideree en veille.
+void Input_SetBarIdle(int ms);
+// Main qui tient l'arme affichee (0 = gauche pour l'arc/arbalete, 1 = droite).
+int Input_ViewmodelHand();
+// Entite client de l'arme active (nullptr si aucune).
+void* Input_WeaponEntity();
+// PV et mana du joueur local (valeurs courantes et maximums). false si indisponibles.
+bool Input_PlayerStats(float* hp, float* maxHp, float* mana, float* maxMana);
+// Contenu de la barre d'objets du bas (9 cases) : nom traduit et quantite. Retourne le nombre de cases occupees.
+struct BeltSlot { bool used, active; int count; wchar_t name[48]; };   // active : objet actuellement en main
+int Input_ReadBelt(BeltSlot out[9]);
+}
