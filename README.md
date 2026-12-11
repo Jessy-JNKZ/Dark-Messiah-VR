@@ -41,6 +41,10 @@
     <td align="center" width="50%"><img src="images/screenshots/grab.jpg" alt="Grabbing and pointing at the world with animated fingers"><br><sub>Grabbing and pointing at the world with animated fingers</sub></td>
     <td align="center" width="50%"><img src="images/screenshots/chain.jpg" alt="Hand holding a chain, in the dungeon"><br><sub>Hand holding a chain, in the dungeon</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/sword-gauge.jpg" alt="Charge and parry gauge on the back of the right hand"><br><sub>Charge / parry gauge on the back of the right hand</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/bow-gauge.jpg" alt="Bow tension gauge attached to the bow"><br><sub>Tension gauge attached to the bow</sub></td>
+  </tr>
 </table>
 
 ---

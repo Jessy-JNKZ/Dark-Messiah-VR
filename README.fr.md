@@ -41,6 +41,10 @@
     <td align="center" width="50%"><img src="images/screenshots/grab.jpg" alt="Saisir et pointer le monde avec des doigts animés"><br><sub>Saisir et pointer le monde avec des doigts animés</sub></td>
     <td align="center" width="50%"><img src="images/screenshots/chain.jpg" alt="Main qui tient une chaîne, dans le donjon"><br><sub>Main qui tient une chaîne, dans le donjon</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/sword-gauge.jpg" alt="Jauge de charge et de parade sur le dos de la main droite"><br><sub>Jauge de charge / parade sur le dos de la main droite</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/bow-gauge.jpg" alt="Jauge de tension fixée à l'arc"><br><sub>Jauge de tension fixée à l'arc</sub></td>
+  </tr>
 </table>
 
 ---
