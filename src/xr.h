@@ -24,6 +24,19 @@ bool Xr_GetInput(VrInput* out);
 void Xr_Haptic(int hand, float amplitude, int ms);
 // Intensite globale des vibrations (0 = coupees, 1 = normal, jusqu'a 2).
 void Xr_SetHapticGain(float g);
+void Xr_SetVignette(bool on, float strength, float closing);   // vignette de confort
+void Xr_SetShowFps(bool on);                                   // compteur de FPS en haut a droite
+void Xr_SetBowGaugeOn(bool on);                                // jauge de charge de l arc (option)
+void Xr_SetBowGauge(float frac);                               // progression 0..1+ ; < 0 = masquee
+void Xr_SetBladeOn(bool on);                                   // barre de charge / lueur de parade sur la lame
+void Xr_SetBladeBar(float frac);                               // charge de l attaque lourde (>= 1 : prete) ; < 0 = masquee
+void Xr_SetBladeParry(bool on);                                // lueur de parade
+
+void Xr_SetBladeFrame(const float pos[3], const float quat[4], const float cpos[3], const float cquat[4]);   // repere de la lame (local manette) + pose de la manette
+void Xr_SetBladePos(float x, float y, float z, float rx, float ry, float rz, float widthCm);   // jauge d epee sur la main droite (repere de la manette) : cm et degres
+void Xr_SetBowFrame(const float pos[3], const float quat[4], const float cpos[3], const float cquat[4]);   // repere de l arc (local a la manette gauche) + pose de la manette a cet instant
+void Xr_SetBowGaugePos(float xcm, float ycm, float lencm, float zcm, float rx, float ry, float rz);   // position (cm) et rotation (deg) de la jauge, repere de la manette de l arc
+void Xr_SetComfortActivity(float a);   // 0..1 : deplacement / rotation en cours
 // true si la derniere image soumise etait la vue 3D stereo (sinon menu).
 bool Xr_StereoActive();
 // Point vise par la manette sur le plan du menu (u,v dans 0..1, origine en haut a gauche). false si pas de menu/pose.
@@ -38,6 +51,8 @@ bool Xr_BowAim(float o[3], float d[3], float q[4]);
 void Xr_SetPointing(bool on, int hand, bool menuKind);
 // Menus (demarrage, pause) : distance, largeur (a plat) et incurvation, independantes du HUD.
 void Xr_SetMenuLayout(float distance, float width, bool curved);
+void Xr_SetWindowsFixedDir(bool fixed);   // true : menu de demarrage / calibrage dans la direction du recentrage Meta ; false : dans la direction du regard. Pause et inventaire : toujours face au joueur, droits
+void Xr_SetEverInGame(bool on);   // une partie a ete lancee : les menus suivants sont des menus de pause (face au joueur)
 
 bool Xr_QueryAdapter(LUID* luid);
 bool Xr_CreateSession(ID3D11Device* dev);

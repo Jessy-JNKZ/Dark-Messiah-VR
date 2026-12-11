@@ -41,7 +41,8 @@ static ComPtr<ID3D11RenderTargetView> g_fxRtv[2];
 static ComPtr<ID3D11VertexShader> g_fxVs; static ComPtr<ID3D11PixelShader> g_fxPs;
 static ComPtr<ID3D11SamplerState> g_fxSamp; static ComPtr<ID3D11Buffer> g_fxCb;
 static volatile float g_heavyCharge = -1.f, g_heavyRemain = 0.f;   // etat de l'attaque lourde (halo / barre)
-static bool g_heavyBar = false;
+static bool g_heavyBar = false, g_bowGauge = true, g_heavyBow = false;   // g_heavyBow : l indicateur sert a l arc (jauge de charge, halo discret)
+static inline bool HeavyBarOn() { return g_heavyBow ? false : g_heavyBar; }   // l arc a sa propre jauge (Xr_SetBowGauge)
 void Bridge_SetFxaa(bool on, float strength, float threshold, float sharpen) { if (on && !g_fxaaCfg) g_fxaaTried = false; g_fxaaCfg = on; g_fxaaStrength = strength; g_fxaaThr = threshold; g_fxaaSharp = sharpen; }
 // -- Upscaling FSR 1 : EASU (agrandissement adaptatif aux bords) puis RCAS (nettete adaptative) + halos, a la resolution de sortie.
 //    Le jeu rend a sa resolution (reglee dans ses options video) ; le casque recoit l'image agrandie (x g_fsrScale).
@@ -228,11 +229,12 @@ static bool InitFxaa(UINT w, UINT h) {   // passe de post-traitement (FXAA + hal
 
 static float HaloAmount(float* ready) {
   const float c = g_heavyCharge, rem = g_heavyRemain; *ready = 0.f;
+  const float k = g_heavyBow ? 0.4f : 1.f;   // halo de l arc : plus discret (la jauge porte l information)
   if (c < 0.f) return 0.f;
-  if (c < 1.f) return 0.15f + 0.55f * c;                                   // charge : le halo grandit
+  if (c < 1.f) return (0.15f + 0.55f * c) * k;                                  // charge : le halo grandit
   *ready = 1.f;
   float pulse = 0.85f + 0.15f * sinf((float)GetTickCount() * 0.012f);
-  return (0.45f + 0.55f * (rem > 0.f ? rem : 0.f)) * pulse;                // prete : pulse, puis s'estompe jusqu'au depart automatique
+  return (0.45f + 0.55f * (rem > 0.f ? rem : 0.f)) * pulse * k;                // prete : pulse, puis s estompe
 }
 static volatile bool g_parryOn = false;
 void Bridge_SetParry(bool on) { g_parryOn = on; }
@@ -276,6 +278,7 @@ static unsigned g_alphaFrames = 0; static unsigned long long g_nz = 0, g_nzA = 0
 static std::vector<UINT32> g_hudTmp;
 
 void Bridge_SetDevice(IDirect3DDevice9* dev) { g_dev = dev; }
+IDirect3DDevice9* Bridge_Device() { return g_dev; }
 void Bridge_SetHudLayout(float distance, float width) { Xr_SetHudLayout(distance, width); }
 
 static double NowMs() {
@@ -424,9 +427,11 @@ void Bridge_SetBeltGrab(bool on) { g_beltGrab = on; }
 static bool g_gameBars = false;
 // ---- Indicateur d'attaque lourde (barre de progression + libelle, dessines dans le HUD sous le reticule) ----
 void Bridge_SetHeavyBar(bool on) { g_heavyBar = on; }
+void Bridge_SetBowGauge(bool on) { g_bowGauge = on; }
+void Bridge_SetHeavyMode(bool bow) { g_heavyBow = bow; }
 void Bridge_SetHeavy(float charge, float remain) { g_heavyCharge = charge; g_heavyRemain = remain; }
 struct TextMask { int w = 0, h = 0; std::vector<BYTE> a; };
-static TextMask g_txtCharge, g_txtReady; static UINT g_txtH = 0;
+static TextMask g_txtCharge, g_txtReady, g_txtBowCharge, g_txtBowReady; static UINT g_txtH = 0;
 static void MakeText(TextMask& t, const wchar_t* s, int px) {
   HDC dc = CreateCompatibleDC(nullptr); if (!dc) return;
   HFONT f = CreateFontW(-px, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Georgia");
@@ -456,10 +461,10 @@ static inline void PutPx(UINT32* d, int x, int y, UINT32 r, UINT32 g, UINT32 b, 
 }
 static void DrawHeavy(UINT32* d) {
   const float charge = g_heavyCharge, remain = g_heavyRemain;
-  if (charge < 0.f || !g_heavyBar) return;
+  if (charge < 0.f || !HeavyBarOn()) return;
   const bool ready = charge >= 1.f;
   const int bw = (int)(g_h * 0.36f), bh = (int)(g_h * 0.018f) + 2, bx = (int)g_w / 2 - bw / 2, by = (int)(g_h * 0.60f);
-  if (g_txtH != g_h) { g_txtH = g_h; int px = (int)(g_h * 0.026f) + 1; MakeText(g_txtCharge, L"ATTAQUE LOURDE", px); MakeText(g_txtReady, L"PRETE - FRAPPE !", px); }
+  if (g_txtH != g_h) { g_txtH = g_h; int px = (int)(g_h * 0.026f) + 1; MakeText(g_txtCharge, L"ATTAQUE LOURDE", px); MakeText(g_txtReady, L"PRETE - FRAPPE !", px); MakeText(g_txtBowCharge, L"TENDEZ L'ARC...", px); MakeText(g_txtBowReady, L"RELACHEZ !", px); }
   // pulsation quand elle est prete
   float pulse = ready ? 0.75f + 0.25f * sinf((float)GetTickCount() * 0.012f) : 1.f;
   UINT32 fr = ready ? 255 : 235, fg = ready ? 205 : 120, fb = ready ? 70 : 30;
@@ -473,7 +478,7 @@ static void DrawHeavy(UINT32* d) {
       if (in) PutPx(d, x, y, (UINT32)(fr * pulse), (UINT32)(fg * pulse), (UINT32)(fb * pulse), 255);
       else PutPx(d, x, y, 20, 14, 10, 190);
     }
-  const TextMask& t = ready ? g_txtReady : g_txtCharge;
+  const TextMask& t = g_heavyBow ? (ready ? g_txtBowReady : g_txtBowCharge) : (ready ? g_txtReady : g_txtCharge);
   if (t.w) {
     int tx = (int)g_w / 2 - t.w / 2, ty = by - brd - t.h;
     for (int y = 0; y < t.h; ++y) for (int x = 0; x < t.w; ++x) {
@@ -600,7 +605,7 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
   }
   if (g_alphaMode == 1 && !g_hudFix) {   // HUD brut (sans correction)
     const bool hideRaw = g_beltGrab && !g_gameBars;
-    if (hideRaw || (g_heavyBar && g_heavyCharge >= 0.f)) {   // HUD du jeu masque en jeu et/ou indicateur : copie puis retouches
+    if (hideRaw || (HeavyBarOn() && g_heavyCharge >= 0.f)) {   // HUD du jeu masque en jeu et/ou indicateur : copie puis retouches
       if (hideRaw) memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4);
       else for (UINT y = 0; y < g_h; ++y) memcpy(&g_hudTmp[(size_t)y * g_w], (const BYTE*)lr.pBits + (size_t)y * lr.Pitch, g_w * 4);
       DrawHeavy(g_hudTmp.data());

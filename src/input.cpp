@@ -29,6 +29,18 @@ static bool Engine() {
   Log("Input: IVEngineClient = %p", g_engine);
   return g_engine != nullptr;
 }
+// chargement d une carte : connecte au serveur mais pas encore en jeu (slot 29 = IsInGame : etat 6 ; slot 30 = IsConnected : etat >= 2)
+typedef bool(__fastcall* PFN_Bool)(void*, void*);
+static int EngineConnected() {   // -1 : inconnu
+  if (!Engine()) return -1;
+  __try { void** vt = *reinterpret_cast<void***>(g_engine); return ((PFN_Bool)vt[30])(g_engine, nullptr) ? 1 : 0; }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+static bool EngineLoading() {
+  if (!Engine()) return false;
+  __try { void** vt = *reinterpret_cast<void***>(g_engine); return ((PFN_Bool)vt[30])(g_engine, nullptr) && !((PFN_Bool)vt[29])(g_engine, nullptr); }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 static bool GetAngles(float a[3]) {
   if (!Engine()) return false;
   ((PFN_Angles)(*reinterpret_cast<void***>(g_engine))[21])(g_engine, nullptr, a); return true;
@@ -39,6 +51,10 @@ static void SetAngles(float a[3]) {
   while (a[1] < -180.f) a[1] += 360.f;
   ((PFN_Angles)(*reinterpret_cast<void***>(g_engine))[22])(g_engine, nullptr, a);
 }
+static float g_arrowPitch = 0.f;
+void Input_SetArrowPitch(float deg) { if (deg != g_arrowPitch) Log("Input: correction de tir a l arc = %.1f deg", deg); g_arrowPitch = deg; }
+static bool g_invPitch = false;
+void Input_SetInvertPitch(bool inv) { g_invPitch = inv; }
 void Input_SetYaw(float deg) { float a[3]; if (GetAngles(a)) { a[1] = deg; SetAngles(a); } }
 // Rotation demandee par le joueur (cran du stick) : passe par l'orientation du corps tenue par la vue, sinon directement au jeu.
 void Input_AddYaw(float deg) { if (View_AddBodyYaw(deg)) return; float a[3]; if (GetAngles(a)) { a[1] += deg; SetAngles(a); } }
@@ -189,17 +205,21 @@ int Input_ReadBelt(BeltSlot out[9]) {
   return found;
 }
 static int g_aimWinMs = 300;
+static int g_atkKey = 0; static DWORD g_atkUntil = 0; static bool g_dirKeys = true;   // direction du coup (touche injectee brievement)
+void Input_SetSwingDir(bool on) { g_dirKeys = on; }
 static bool g_swingOn = true, g_heavyOn = true, g_parryOn = true, g_gestHeld = false, g_trigLatch = false; static float g_swingSpeed = 2.f, g_heavyTime = 0.8f;
 void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime) {
   g_swingOn = on; g_heavyOn = heavy; g_parryOn = parry; if (speed >= 0.5f) g_swingSpeed = speed; if (heavyTime >= 0.1f) g_heavyTime = heavyTime; }
 bool Input_GestureHeld() { return g_gestHeld; }
 static bool g_heavyHap = true;
 void Input_SetHeavyHaptics(bool on) { g_heavyHap = on; }
-static bool g_bowFx = true; static float g_bowTime = 1.0f;
+static bool g_bowFx = true; static float g_bowTime = 4.0f;
 void Input_SetBowFx(bool on, float drawTime) { g_bowFx = on; if (drawTime >= 0.1f) g_bowTime = drawTime; }
 static bool g_alertOn = true; static float g_lowHpPct = 25.f, g_lowManaPct = 20.f;
 void Input_SetAlerts(bool on, float hpPct, float manaPct) { g_alertOn = on; g_lowHpPct = hpPct; g_lowManaPct = manaPct; }
 static bool g_bow = false, g_melee = false;   // g_melee : arme de melee tenue -> pas de visee a la main, le corps suit la tete
+static bool g_bowTrig = false;
+bool Input_BowTrigger() { return g_bowTrig; }
    // arme a distance tenue (arbalete/arc) : visee a la main gauche
 static void WeaponDiag() {
   static DWORD next = 0; static char last[64] = "";
@@ -243,8 +263,11 @@ static bool CursorShowing() {
   return GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && ci.hCursor;
 }
 
+static DWORD g_clickHideUntil = 0;
 static float g_snapDeg = 45.f;
 void Input_SetSnapDeg(float d) { if (d >= 5.f) g_snapDeg = d; }
+static bool g_smoothTurn = false; static float g_turnSpeed = 120.f;
+void Input_SetTurn(bool smooth, float degPerSec) { g_smoothTurn = smooth; if (degPerSec >= 10.f) g_turnSpeed = degPerSec; }
 static volatile LONG g_roomFwd = 0, g_roomLeft = 0; static volatile DWORD g_roomLast = 0, g_roomSet = 0;
 void Input_SetRoomMove(int fwd, int left) { g_roomFwd = fwd; g_roomLeft = left; g_roomSet = GetTickCount(); }
 bool Input_RoomMoveActive() { return g_roomLast && GetTickCount() - g_roomLast < 350; }
@@ -259,6 +282,7 @@ static void Wheel(int notches) {
   INPUT m{}; m.type = INPUT_MOUSE; m.mi.dwFlags = MOUSEEVENTF_WHEEL; m.mi.mouseData = (DWORD)(notches * 120);
   SendInput(1, &m, sizeof m);
 }
+static int g_lastSlot = -1;
 static bool g_wheelOn = false; static int g_beltKey = 0; static DWORD g_beltUp = 0;   // roue de selection
 static bool g_run = false, g_crouch = false, g_prevClickL = false, g_prevUp = false, g_prevDown = false, g_noJump = false;
 static bool g_everInGame = false, g_aimRay = true;
@@ -269,8 +293,8 @@ static bool g_savedValid = false; static float g_savedAng[3] = {}, g_savedOrg[3]
 // Deplace le curseur : SetCursorPos + evenement souris absolu (visible par DirectInput / raw input).
 static void MoveCursorTo(int x, int y) {
   SetCursorPos(x, y);
-  int vx = GetSystemMetrics(SM_XVIRTUALSCREEN), vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-  int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN), vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  int vx = Desk_RealMetric(SM_XVIRTUALSCREEN), vy = Desk_RealMetric(SM_YVIRTUALSCREEN);
+  int vw = Desk_RealMetric(SM_CXVIRTUALSCREEN), vh = Desk_RealMetric(SM_CYVIRTUALSCREEN);
   if (vw < 2 || vh < 2) return;
   INPUT m{}; m.type = INPUT_MOUSE;
   m.mi.dx = (LONG)((x - vx) * 65535.0 / (vw - 1)); m.mi.dy = (LONG)((y - vy) * 65535.0 / (vh - 1));
@@ -361,7 +385,7 @@ void Input_Tick() {
   FitTick();
   if (!g_on) return;
   VrInput in;
-  if (!Xr_GetInput(&in) || !GameHasFocus()) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); g_gestHeld = false; return; }
+  if (!Xr_GetInput(&in) || !GameHasFocus()) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); g_gestHeld = false; return; }
   if (!g_logged) { g_logged = true; Log("Input: manettes actives"); }
 
   bool world = View_InWorld();
@@ -387,6 +411,13 @@ void Input_Tick() {
   if (!pointing) g_prevWorld = world;
 
   if (!pointing) g_everInGame = true;
+  Xr_SetEverInGame(g_everInGame);
+  static DWORD curSince = 0; { DWORD nc = GetTickCount(); if (!world && CursorShowing()) { if (!curSince) curSince = nc; } else curSince = 0; }
+  static DWORD menuTick = 0; if (in.menu) menuTick = GetTickCount();
+  const bool quickShow = !g_everInGame || GetTickCount() - menuTick < 3000;   // menu de demarrage ou pause voulu par le joueur : aucun delai
+  const bool loadingNow = EngineLoading() || (EngineConnected() == 1 && !g_everInGame);   // chargement, ou cinematique d intro (connecte, aucune partie jouee encore)
+  const bool clickHide = (int)(g_clickHideUntil - GetTickCount()) > 0;   // clic sur le menu du jeu : un chargement peut bloquer le rendu, on retire le panneau avant
+  { bool supp = loadingNow || clickHide || (!world && !quickShow && (!curSince || GetTickCount() - curSince < 400)); if (!world && quickShow && !CursorShowing()) supp = true;  static int prevS = -1; if ((int)supp != prevS) { prevS = supp; Log("Input: panneau de reglages VR %s (monde3D=%d curseur=%d)", supp ? "MASQUE (cinematique / chargement)" : "autorise", (int)world, (int)CursorShowing()); } Ui_SetSuppressed(supp); }
   Ui_SetAllowed(!world || !g_everInGame);   // reglages VR : menus (pause, demarrage) ; pas dans l'inventaire en jeu
   // boutons communs
   Key(SC_ESC, in.menu);
@@ -403,7 +434,7 @@ void Input_Tick() {
     if (in.trigger[0] > 0.5f && in.trigger[1] < 0.3f) g_hand = 0; else if (in.trigger[1] > 0.5f) g_hand = 1;
     Xr_SetPointing(true, g_hand, !world || !g_everInGame);
     Xr_SetWristStats(false, 0, 0, 0, 0);
-    Bridge_SetBeltGrab(false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
+    Bridge_SetBeltGrab(false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
     if (g_wheelOn) { g_wheelOn = false; Xr_SetWheel(false, nullptr); }
     static bool prevClkL = false, prevTrig = false;
     if (in.thumbClick[0] && !prevClkL) Ui_Toggle();             // clic stick gauche : afficher/masquer les reglages VR
@@ -416,10 +447,10 @@ void Input_Tick() {
     float u, v;
     {   // panneau de reglages VR : prioritaire sur le curseur du jeu
       float pu = 0, pv = -1; bool uiHit = Ui_Visible() && Xr_UiPointer(g_hand, &pu, &pv);
-      Ui_Hover(uiHit ? pu : -1.f, uiHit ? pv : -1.f);
-      bool trig = in.trigger[g_hand] > 0.5f;
-      if (uiHit) { if (trig && !prevTrig) Ui_Click(pu, pv); prevTrig = trig; Mouse(0, false); return; }
-      prevTrig = trig;
+      bool trig = Ui_Visible() && in.trigger[g_hand] > 0.5f;
+      Ui_Pointer(uiHit ? pu : -1.f, uiHit ? pv : -1.f, trig);
+      { static bool pt = false; if (trig && !pt && !uiHit) g_clickHideUntil = GetTickCount() + 1500; pt = trig; }
+      if (uiHit) { Mouse(0, false); return; }
     }
     if (Xr_MenuPointer(g_hand, &u, &v)) {
       static bool once = false; if (!once) { once = true; Log("Input: pointeur actif main %d u=%.2f v=%.2f", g_hand, u, v); }
@@ -427,6 +458,7 @@ void Input_Tick() {
       if (w && GetClientRect(w, &rc) && ClientToScreen(w, &o)) {
         u = fminf(fmaxf(u, 0.f), 1.f); v = fminf(fmaxf(v, 0.f), 1.f);
         int tx = o.x + (int)(u * (rc.right - 1)), ty = o.y + (int)(v * (rc.bottom - 1));
+        { float ks, kt; POINT oo; if (Desk_CursorScale(w, &ks, &kt, &oo)) { tx = o.x + (int)(u * (rc.right - 1) / ks); ty = o.y + (int)(v * (rc.bottom - 1) / kt); } }
         MoveCursorTo(tx, ty);
         static int diag = 0;
         if (diag < 6 && ++diag) { POINT cp{}; GetCursorPos(&cp); Log("Input: diag curseur cible=(%d,%d) reel=(%d,%d) fenetre client=%ldx%ld origine=(%ld,%ld) hwnd=%p visible=%d", tx, ty, (int)cp.x, (int)cp.y, rc.right, rc.bottom, o.x, o.y, (void*)w, (int)CursorShowing()); }
@@ -442,6 +474,9 @@ void Input_Tick() {
   // En relachant, la case visee par la main droite est choisie (touche 1..9 = usebelt). Le stick droit est neutralise pendant la roue.
   {
     static DWORD clickT = 0, nextBelt = 0; static BeltSlot belt[9];
+    DWORD nw0 = GetTickCount();
+    static DWORD pollT = 0;
+    if ((int)(nw0 - pollT) >= 0 && !g_wheelOn) { pollT = nw0 + 700; BeltSlot pb[9]; if (Input_ReadBelt(pb)) for (int j = 0; j < 9; ++j) if (pb[j].active) g_lastSlot = j; }   // memorise la case equipee
     DWORD nw = GetTickCount();
     if (in.thumbClick[1] && !g_prevClickR) clickT = nw;
     if (in.thumbClick[1] && (g_wheelOn ? (int)(nw - nextBelt) >= 0 : nw - clickT >= 300)) {
@@ -452,9 +487,15 @@ void Input_Tick() {
     if (!in.thumbClick[1] && g_prevClickR) {
       if (g_wheelOn) {
         int k = Xr_WheelSel(); Xr_SetWheel(false, nullptr); g_wheelOn = false;
-        if (k >= 0 && belt[k].used) { Key(0x02 + k, true); g_beltKey = 0x02 + k; g_beltUp = nw + 80; Log("Input: roue -> case %d", k + 1);
+        if (k >= 0 && belt[k].used) { Key(0x02 + k, true); g_beltKey = 0x02 + k; g_beltUp = nw + 80; g_lastSlot = k; Log("Input: roue -> case %d", k + 1);
                                       Xr_Haptic(1, 0.85f, 70); }   // objet choisi : impulsion franche
-      } else if (nw - clickT < 300) { g_aimFlip ^= 1; Log("Input: inversion manuelle de la main de visee (%d)", g_aimFlip); }
+      } else if (nw - clickT < 300) {   // clic bref : reutiliser l objet en main (ranger l arme, relancer un sort...)
+        int cur = -1; BeltSlot bl[9]; if (Input_ReadBelt(bl)) for (int j = 0; j < 9; ++j) if (bl[j].active) cur = j;
+        Log("Input: clic stick droit : case active=%d, derniere=%d", cur + 1, g_lastSlot + 1);
+        if (cur < 0) cur = g_lastSlot;
+        if (cur >= 0 && !bl[cur].used) Log("Input: clic stick droit : la case %d est vide", cur + 1);
+        if (cur >= 0 && bl[cur].used) { Key(0x02 + cur, true); g_beltKey = 0x02 + cur; g_beltUp = nw + 80; g_lastSlot = cur; Xr_Haptic(1, 0.6f, 50); Log("Input: clic stick droit -> reutilise la case %d", cur + 1); }
+      }
     }
     g_prevClickR = in.thumbClick[1];
     if (g_beltKey && (int)(nw - g_beltUp) >= 0) { Key(g_beltKey, false); g_beltKey = 0; }
@@ -517,7 +558,9 @@ void Input_Tick() {
     if (q && GetAngles(a)) {
       float fy = 2.f * (q[3] * q[0] - q[1] * q[2]);                    // composante verticale de l'axe de visee
       fy = fminf(fmaxf(fy, -1.f), 1.f);
-      float pitch = -asinf(fy) * 57.29578f;                            // Source : positif = regard vers le bas
+      float pitch = -asinf(fy) * 57.29578f; if (g_invPitch) pitch = -pitch;   // Source : positif = regard vers le bas
+      { static bool lastAim = false; static float hd = 0.f; if (!aimNow) hd = pitch; if (aimNow != lastAim) { lastAim = aimNow; Log("Input: visee arc %s : tangage envoye %.1f (tete %.1f, correction %.1f, arme %s)", aimNow ? "DEBUT" : "FIN", pitch - (aimNow ? g_arrowPitch : 0.f), hd, g_arrowPitch, g_bow ? "arc" : (g_melee ? "melee" : "autre")); } }
+      if (aimNow) pitch -= g_arrowPitch;                               // reglage utilisateur : correction de la direction du tir a l arc
       if (fabsf(a[0] - pitch) > 0.5f || fabsf(a[2]) > 0.5f) { a[0] = pitch; a[2] = 0.f; SetAngles(a); }
     }
   }
@@ -528,7 +571,7 @@ void Input_Tick() {
   static bool selMode = false; static DWORD selLast = 0; static bool prevA = false;
   {
     DWORD nw = GetTickCount();
-    bool click = in.primary[1] && !prevA;
+    bool click = false;   // bouton A : plus aucune fonction (ancien mode de selection de la barre, remplace par la roue)
     prevA = in.primary[1];
     if (click) { selMode = !selMode; selLast = nw; Log("Input: barre d'objets %s", selMode ? "ouverte (bouton A)" : "fermee"); }
     if (selMode && (in.trigger[0] > 0.5f || in.trigger[1] > 0.5f || nw - selLast > 3000)) { selMode = false; Log("Input: barre d'objets fermee"); }
@@ -544,7 +587,8 @@ void Input_Tick() {
     bool fresh = GetTickCount() - g_roomSet < 200;   // la vue 3D n'est plus rendue (menu, chargement) : on n'avance plus
     if (idle && fresh && (rf || rl)) { ly = (float)rf; lx = (float)-rl; g_run = false; g_roomLast = GetTickCount(); }
   }
-  Key(SC_W, ly > th); Key(SC_S, ly < -th); Key(SC_D, lx > th); Key(SC_A, lx < -th);
+  { const bool ak = g_atkKey && (int)(g_atkUntil - GetTickCount()) > 0;   // direction du coup d epee : touche de deplacement correspondante, brievement
+    Key(SC_W, ly > th || (ak && g_atkKey == SC_W)); Key(SC_S, ly < -th); Key(SC_D, lx > th || (ak && g_atkKey == SC_D)); Key(SC_A, lx < -th || (ak && g_atkKey == SC_A)); }
   {
     float sx = in.stick[0][0];
     DWORD now2 = GetTickCount();
@@ -575,7 +619,7 @@ void Input_Tick() {
   Key(SC_LCTRL, g_crouch);
   Key(SC_SPACE, up && !g_noJump);
   Key(SC_F, in.secondary[1]);                       // B : coup de pied
-  Key(SC_E, in.squeeze[1] > 0.6f);                  // prise droite : utiliser / ramasser
+  Key(SC_E, (!(g_melee && g_swingOn) && in.squeeze[1] > 0.6f) || in.squeeze[0] > 0.6f);   // prise gauche : utiliser / ramasser ; prise droite aussi, sauf avec une arme de melee (elle arme les coups)
   Key(SC_TAB, in.secondary[0]);                     // Y : journal
   // Epee (arme de melee en main droite), gestes mesures par rapport a la tete :
   //  - coup normal : geste rapide de la main droite (vitesse sur ~40 ms >= seuil) = appui bref sur l'attaque. Il faut ralentir
@@ -598,6 +642,8 @@ void Input_Tick() {
     const double t = (double)qc.QuadPart / (double)qf.QuadPart;
     float hp[3], hq[4]; float speed = 0.f; bool raised = false, guard = false, strike = false, headHigh = false;
     const bool trigHeld = in.trigger[1] > 0.5f;
+    const bool gripHeld = in.squeeze[1] > 0.6f;           // epee : la prise droite autorise les coups (prise + gachette = attaque lourde)
+    static double pulseBegin = 0; static int pendDir = 0; pendDir = 0;
     if (!trigHeld) g_trigLatch = false;
     if (in.poseValid[1] && Xr_GetHead(hp, hq)) {
       float rel[3]; for (int k = 0; k < 3; ++k) rel[k] = in.pos[1][k] - hp[k];
@@ -651,7 +697,13 @@ void Input_Tick() {
         else if (v[1] > 0.75f * speed) why = "bras leve";
         else if (v[1] < -0.8f * speed && rel[1] < -0.35f) why = "bras qui retombe";
         else if (disp < 0.15f) why = "geste trop court";
-        if (!why) strike = true;
+        if (!why) {
+          strike = true;
+          if (g_dirKeys) {   // classement du geste (repere de la tete) : lateral -> A/D, sinon aucune touche (pas de coup d estoc dans le jeu)
+            float lat = v[0] * (-fz) + v[2] * fx, fw = v[0] * fx + v[2] * fz, vt = fabsf(v[1]) * 0.8f;
+            if (fabsf(lat) >= fabsf(fw) && fabsf(lat) >= vt) pendDir = lat > 0.f ? SC_D : SC_A;
+          }
+        }
         else if (t - lastRej > 0.3 && g_melee) { lastRej = t; Log("Input: geste ignore (%s, %.1f m/s, %.0f cm, eloignement %.1f, avant %.1f, main G %.1f)", why, speed, disp * 100.f, radial, fwd, speedL); }
       }
       float across = bh > 1e-3f ? fabsf((bx * fx + bz * fz) / bh) : 1.f;   // 0 = lame en travers, 1 = lame vers l'avant
@@ -673,22 +725,26 @@ void Input_Tick() {
       // attaque lourde : charge
       // la charge ne demarre que manette a hauteur de la tete (ou plus haut) ET gachette droite enfoncee
       if (g_heavyOn && !charging && !parrying) {
-        if (headHigh && trigHeld && !g_trigLatch) { charging = true; chargeT = t; armed = true; g_trigLatch = true; Log("Input: attaque lourde - charge (main haute + gachette)"); }
+        if (gripHeld && trigHeld && !g_trigLatch) { charging = true; chargeT = t; armed = true; g_trigLatch = true; Log("Input: attaque lourde - charge (grip + gachette)"); }
       }
       if (charging) {
-        bool let = !trigHeld;                                  // gachette relachee sans frappe : l'attaque part quand meme
+        bool let = !trigHeld || !gripHeld;                    // gachette ou prise relachee sans frappe : l attaque part quand meme
         if ((armed && strike) || let || t - chargeT > g_heavyTime + 2.5) {
           Log("Input: attaque lourde - frappe (%s, %.1f m/s, charge %.1f s, %s)", let ? "gachette relachee" : "geste", speed, t - chargeT, t - chargeT >= g_heavyTime ? "PRETE" : "trop tot");
           charging = false; armed = false; lastHit = t; raiseT = -1;
+          pulseBegin = t; pulseEnd = t + 0.05; if (pendDir) { g_atkKey = pendDir; g_atkUntil = GetTickCount() + 160; }   // la souris reste enfoncee un instant : la touche de direction est deja tenue
         } else if (!armed && speed < g_swingSpeed * 0.4f) armed = true;
       } else if (!parrying) {
-        if (armed && strike && t - lastHit > 0.35) {
-          armed = false; lastHit = t; pulseEnd = t + 0.09; raiseT = -1;
+        if (armed && strike && !gripHeld && t - lastRej > 0.3 && g_melee) { lastRej = t; Log("Input: geste ignore (prise droite non enfoncee, %.1f m/s)", speed); }
+        if (armed && strike && gripHeld && !trigHeld && t - lastHit > 0.35) {
+          armed = false; lastHit = t; raiseT = -1;
+          const double dl = pendDir ? 0.04 : 0.0; pulseBegin = t + dl; pulseEnd = t + dl + 0.09;   // le clic attend que la touche de direction soit enfoncee
+          if (pendDir) { g_atkKey = pendDir; g_atkUntil = GetTickCount() + 200; }
           Log("Input: coup d'epee par geste (%.1f m/s)", speed);
         } else if (!armed && speed < g_swingSpeed * 0.4f) armed = true;
       }
     }
-    swingDown = t < pulseEnd || charging;
+    swingDown = (t >= pulseBegin && t < pulseEnd) || charging;
     parryDown = parrying;
     g_gestHeld = swingDown || parryDown;
     {   // vibrations de la manette droite : grondement croissant pendant la charge, coup net quand l'attaque est prete,
@@ -702,49 +758,54 @@ void Input_Tick() {
         wasReady = ready;
       } else { wasReady = false; nextHap = 0; }
     }
-    if (charging) { float c = (float)((t - chargeT) / g_heavyTime);
-                    Bridge_SetHeavy(c < 1.f ? c : 1.f, c < 1.f ? 1.f : 1.f - (float)((t - chargeT - g_heavyTime) / 2.5)); }
-    else Bridge_SetHeavy(-1.f, 0.f);
+    if (charging) { float c = (float)((t - chargeT) / g_heavyTime); Xr_SetBladeBar(c);   // la charge s affiche sur la lame (plus de halo plein ecran)
+                  }
+    else Xr_SetBladeBar(-1.f);
+    Bridge_SetHeavy(-1.f, 0.f);
   }
   {   // indicateur de parade (geste ou gachette gauche avec une arme de melee) : halo bleu + petite vibration au debut
     static bool wasParry = false;
     bool p = g_melee && (parryDown || (!g_swingOn && in.trigger[0] > 0.5f));
     if (p && !wasParry && g_heavyHap) Xr_Haptic(1, 0.6f, 50);
-    Bridge_SetParry(p); wasParry = p;
+    Bridge_SetParry(false); Xr_SetBladeParry(p); wasParry = p;
   }
   // Arc : pendant que la gachette droite tend la corde, halo (orange -> dore quand le tir est a pleine puissance) et vibrations
   // qui simulent la tension : grondement dans la main qui tire (droite) proportionnel a l'ecartement des mains, petits craquements,
   // un declic quand la corde est tendue a fond, puis le claquement de la corde au tir (main de l'arc surtout).
   {
-    static bool drawing = false, ready = false; static double drawT = 0, nextHap = 0, nextCreak = 0; static float d0 = 0.f;
+    static bool drawing = false, ready = false; static double postT = -1e9; static double drawT = 0, nextHap = 0, nextCreak = 0; static float d0 = 0.f;
     LARGE_INTEGER qf, qc; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&qc);
     const double t = (double)qc.QuadPart / (double)qf.QuadPart;
+    g_bowTrig = g_bow && in.trigger[1] > 0.5f;
+    Bridge_SetHeavyMode(g_bow);
     const bool pull = g_bow && g_bowFx && in.trigger[1] > 0.5f && !g_wheelOn;
     float dh = 0.f;
     if (in.poseValid[0] && in.poseValid[1]) { float dx = in.pos[0][0] - in.pos[1][0], dy = in.pos[0][1] - in.pos[1][1], dz = in.pos[0][2] - in.pos[1][2]; dh = sqrtf(dx * dx + dy * dy + dz * dz); }
     if (pull && !drawing) { drawing = true; ready = false; drawT = t; d0 = dh; nextHap = nextCreak = t; }
     if (drawing && !pull) {
       if (g_bow && t - drawT > 0.25) { Xr_Haptic(0, 1.f, 90); Xr_Haptic(1, 0.6f, 50); Log("Input: arc - tir (tension %.1f s, %s)", t - drawT, ready ? "PLEINE" : "partielle"); }
-      drawing = false;
+      drawing = false; postT = drawT;   // le tir part quand meme a la fin de la charge : la jauge continue
     }
     if (drawing) {
       float prog = (float)((t - drawT) / g_bowTime);
       float tens = fminf(fmaxf((dh - d0) / 0.35f, 0.f), 1.f);          // corde tiree : 35 cm d'ecartement = tension maximale
       tens = fmaxf(tens, fminf(prog, 1.f) * 0.6f);                     // sans geste de tirage, la tension suit le temps
-      if (!ready && prog >= 1.f) { ready = true; Xr_Haptic(1, 0.9f, 60); Xr_Haptic(0, 0.7f, 60); nextHap = t + 0.07; }
+      if (!ready && prog >= 1.f) { ready = true; Xr_Haptic(1, 1.0f, 140); Xr_Haptic(0, 1.0f, 140); nextHap = t + 0.16; }   // declic net : la corde est prete
       else if (t >= nextHap) {
         float a = 0.06f + 0.42f * tens;
         if (t >= nextCreak) { a += 0.18f; nextCreak = t + 0.18 + 0.12 * (1.f - tens); }   // craquement des fibres
         Xr_Haptic(1, fminf(a, 1.f), 45); Xr_Haptic(0, fminf(a * 0.35f, 1.f), 45); nextHap = t + 0.04;
       }
       Bridge_SetHeavy(prog < 1.f ? prog : 1.f, 1.f);
-    }
+      Xr_SetBowGauge(prog);
+    } else if (g_bow && g_bowFx && t - postT < g_bowTime) { float p = (float)((t - postT) / g_bowTime); Bridge_SetHeavy(p, 1.f); Xr_SetBowGauge(p); }   // relache tot : le tir part a la fin de la charge, la jauge continue
+    else Xr_SetBowGauge(g_bow ? 0.f : -1.f);   // arc en main : la jauge reste visible (vide)
   }
   // Arme de melee avec gestes actifs : les gachettes ne frappent / ne parent plus (seuls les gestes le font ; la gachette droite
   // ne sert qu'a armer l'attaque lourde main haute). Arc, sorts, mains nues : gachettes comme avant.
   const bool gestOnly = g_melee && g_swingOn;
   const bool bareHand = !g_bow && !g_melee;   // rien en main : le clic gauche ferait ressortir la derniere arme -> la gachette droite ne sert qu'a fermer l'index
-  Mouse(0, !bareHand && ((!gestOnly && in.trigger[1] > 0.5f) || swingDown));     // gachette droite (ou geste d'epee) : attaque
+  Mouse(0, (!bareHand && ((!gestOnly && in.trigger[1] > 0.5f) || swingDown)) || (bareHand && in.primary[1]));     // gachette droite (ou geste d epee) : attaque ; mains vides : bouton A = clic gauche (baliste)
   { bool tr = in.trigger[1] > 0.5f; if (tr && !g_prevTrigR) g_barAwake = false; g_prevTrigR = tr; }
   { bool tl = in.trigger[0] > 0.5f; if (tl && !g_prevTrigL) g_barAwake = false; g_prevTrigL = tl; }   // idem pour la gachette gauche   // le jeu remet la barre en veille apres l'action
   Mouse(1, (!gestOnly && in.trigger[0] > 0.5f) || parryDown);      // gachette gauche (ou geste de garde) : parade / sort
@@ -760,7 +821,17 @@ void Input_Tick() {
 
   // stick droit gauche/droite : rotation par crans de 45 deg
   float rx = in.stick[1][0];
-  if (g_snapArmed && fabsf(rx) > 0.75f) { g_snapArmed = false; Input_AddYaw(rx > 0 ? -g_snapDeg : g_snapDeg); Log("Input: cran de rotation %s", rx > 0 ? "droite" : "gauche"); }
-  else if (fabsf(rx) < 0.35f) g_snapArmed = true;
+  static DWORD lastTurnT = 0, snapPulse = 0; DWORD nwT = GetTickCount();
+  float dtT = lastTurnT ? (nwT - lastTurnT) * 0.001f : 0.f; if (dtT > 0.1f) dtT = 0.1f; lastTurnT = nwT;
+  float turnAct = 0.f;
+  if (g_smoothTurn) {   // rotation fluide : vitesse proportionnelle a l'inclinaison du stick droit
+    const float dz = 0.2f;
+    if (fabsf(rx) > dz) { float s = (fabsf(rx) - dz) / (1.f - dz); Input_AddYaw((rx > 0 ? -1.f : 1.f) * s * g_turnSpeed * dtT); turnAct = s; }
+  } else {
+    if (g_snapArmed && fabsf(rx) > 0.75f) { g_snapArmed = false; snapPulse = nwT + 350; Input_AddYaw(rx > 0 ? -g_snapDeg : g_snapDeg); Log("Input: cran de rotation %s", rx > 0 ? "droite" : "gauche"); }
+    else if (fabsf(rx) < 0.35f) g_snapArmed = true;
+    if ((int)(snapPulse - nwT) > 0) turnAct = 0.8f;
+  }
+  { float mv = fminf(1.f, fmaxf(fabsf(lx), fabsf(ly))); if (!stickMoving) mv = 0.f; Xr_SetComfortActivity(fmaxf(mv, turnAct)); }
 }
 }

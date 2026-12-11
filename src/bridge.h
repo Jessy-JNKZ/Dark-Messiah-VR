@@ -4,6 +4,10 @@
 
 namespace dmvr {
 void Bridge_SetDevice(IDirect3DDevice9* dev);
+void Bridge_SetFilter(int aniso, float bias);   // filtrage anisotrope (1 = jeu) et biais de mip (negatif = plus net)
+bool Desk_CursorScale(HWND w, float* sx, float* sy, POINT* o);   // bureau annonce plus grand : facteurs d etirement du curseur
+int Desk_RealMetric(int n);
+IDirect3DDevice9* Bridge_Device();
 // Appele a chaque Present (avant l'original).
 void Bridge_OnFrame(IDirect3DDevice9* dev, bool deviceIsEx);
 bool Bridge_InStereo();
@@ -30,6 +34,8 @@ void Bridge_SetGameBars(bool show);
 void Bridge_SetHeavy(float charge, float remain);
 // Barre de progression de l'attaque lourde dans le HUD (en plus du halo) : desactivee par defaut.
 void Bridge_SetHeavyBar(bool on);
+void Bridge_SetBowGauge(bool on);        // jauge de charge de l arc
+void Bridge_SetHeavyMode(bool bow);      // l indicateur de charge sert a l arc (true) ou a l attaque lourde (false)
 // Parade en cours (geste ou gachette) : halo bleu sur le pourtour de la vision.
 void Bridge_SetParry(bool on);
 // Alertes : halo rouge (PV bas, intensite deja pulsee par l'appelant) et bleu (mana basse), 0 = aucun.

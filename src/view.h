@@ -19,10 +19,12 @@ void View_CountDip();                          // diagnostic : compte les appels
 bool View_InDrawVM();                        // vrai pendant le dessin du modele de vue (bras + arme)
 bool View_VmDrawSkip(unsigned nv, unsigned pc);   // diagnostic : faut-il sauter ce dessin ? (note aussi sa forme)
 void View_SetShoulderBackWeapon(float cm);   // recul supplementaire des epaules quand une arme est tenue (cm)
+void View_SetHideWeaponArms(bool on);   // cache les bras du modele de vue (arme) : seuls les bras du corps restent visibles
 void View_SetUserEye(float m);     // hauteur des yeux du joueur debout (m) ; 0 = echelle par defaut
 void View_SetUserReach(float m);   // portee mesuree du joueur (m, epaule -> manette) ; 0 = bras du modele inchanges
 void View_SetArmAdjust(float k);   // ajustement fin de la portee (1 = aucun)
 void View_SetSwordRot(float x, float y, float z);   // rotation (degres) de l'arme de melee dans la main, dans le repere de l'arme
+void View_SetSwordPos(float x, float y, float z);   // decalage (cm) de l arme de melee dans la main, dans le repere de l arme
 bool View_BowAxisXr(float o[3], float d[3]);   // axe de la fleche et point d'encoche (repere OpenXR), faux hors tir
 bool View_AimTargetRect(float* cx, float* cy, float* w, float* h);   // cadre d'objet dessine par le jeu (centre/taille, 0..1 de l'ecran)
 bool View_AimTarget();           // vrai si le jeu designe un objet utilisable (HudActionIcon visible)
@@ -40,6 +42,9 @@ void View_SetBowCant(float deg);
 void View_SetBowRot(int drawn, float x, float y, float z);
 // Recul (cm) du point ou la corde est accrochee, le long de la fleche (positif = vers l'arriere).
 void View_SetBowNock(float cm);
+void View_SetArrowOffset(float x, float y, float z);   // decalage du point de depart de la fleche (cm, axes du monde)
+void View_SetArrowMove(int mode);
+void View_SetSrvDiag(bool on);
 // Ecart (cm) entre la main droite et la fleche/corde, le long de la fleche (positif = vers l'arc, la corde passe dans les doigts).
 void View_SetBowHandGap(float cm);
 void View_SetBowPos(float x, float y, float z);

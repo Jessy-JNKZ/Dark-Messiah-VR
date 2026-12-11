@@ -37,6 +37,65 @@ static HRESULT WINAPI Hook_DIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base
   if (View_InDrawVM() && View_VmDrawSkip(nv, pc)) return D3D_OK;
   return g_origDIP(d, t, base, minV, nv, start, pc);
 }
+// Filtrage des textures : anisotrope + biais de mip (textures lointaines et obliques plus nettes)
+typedef HRESULT (WINAPI* PFN_SSS)(IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD);
+static PFN_SSS g_origSSS = nullptr;
+static volatile LONG g_aniso = 16; static volatile DWORD g_biasBits = 0;
+static HRESULT WINAPI Hook_SSS(IDirect3DDevice9* d, DWORD s, D3DSAMPLERSTATETYPE t, DWORD v) {
+  const LONG an = g_aniso;
+  if (an > 1 && s < 16 && t == D3DSAMP_MINFILTER && v == D3DTEXF_LINEAR) {
+    HRESULT r = g_origSSS(d, s, t, D3DTEXF_ANISOTROPIC);
+    g_origSSS(d, s, D3DSAMP_MAXANISOTROPY, (DWORD)an);
+    if (g_biasBits) g_origSSS(d, s, D3DSAMP_MIPMAPLODBIAS, g_biasBits);
+    return r;
+  }
+  return g_origSSS(d, s, t, v);
+}
+namespace dmvr {
+void Bridge_SetFilter(int aniso, float bias) {
+  if (aniso < 1) aniso = 1; if (aniso > 16) aniso = 16;
+  DWORD b; memcpy(&b, &bias, 4); if (bias == 0.f) b = 0;
+  g_aniso = aniso; g_biasBits = b;
+}
+}
+// ---- PROTOTYPE : back buffer agrandi (BackbufferScale) ----
+// Le jeu croit rendre en WxH (limite de la fenetre) ; on lui donne un back buffer plus grand et on met a l'echelle viewport/scissor.
+static float g_bbScale = 1.f;                      // facteur demande (ini [Render] BackbufferScale)
+static float g_bbSx = 1.f, g_bbSy = 1.f;           // facteurs reels apres arrondi
+static IDirect3DSurface9* g_bbSurf = nullptr;      // pointeur (sans reference) du back buffer
+static IDirect3DSurface9* g_rt0 = nullptr;
+static bool g_bbActive = false;
+static bool g_bbVp = false;   // ini BackbufferViewport=1 : met aussi viewport/scissor a l echelle (inutile si le moteur lit la taille du back buffer)
+static void BbScalePP(D3DPRESENT_PARAMETERS* p, UINT* ow, UINT* oh) {
+  if (ow) *ow = p->BackBufferWidth; if (oh) *oh = p->BackBufferHeight;
+  if (g_bbScale <= 1.01f || !p->BackBufferWidth || !p->BackBufferHeight) { g_bbActive = false; g_bbSx = g_bbSy = 1.f; return; }
+  UINT w = (UINT)(p->BackBufferWidth * g_bbScale + 0.5f) & ~1u, h = (UINT)(p->BackBufferHeight * g_bbScale + 0.5f) & ~1u;
+  g_bbSx = (float)w / p->BackBufferWidth; g_bbSy = (float)h / p->BackBufferHeight;
+  p->BackBufferWidth = w; p->BackBufferHeight = h; g_bbActive = true;
+  Log("BackbufferScale: back buffer %ux%u -> %ux%u (x%.2f)", ow ? *ow : 0, oh ? *oh : 0, w, h, g_bbScale);
+}
+typedef HRESULT (WINAPI* PFN_SVP)(IDirect3DDevice9*, const D3DVIEWPORT9*);
+typedef HRESULT (WINAPI* PFN_SSR)(IDirect3DDevice9*, const RECT*);
+typedef HRESULT (WINAPI* PFN_SRT)(IDirect3DDevice9*, DWORD, IDirect3DSurface9*);
+static PFN_SVP g_origSVP = nullptr; static PFN_SSR g_origSSR = nullptr; static PFN_SRT g_origSRT = nullptr;
+static bool RtIsBack() { return g_bbActive && (g_rt0 == nullptr || g_rt0 == g_bbSurf); }
+static HRESULT WINAPI Hook_SRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* s) {
+  if (i == 0) g_rt0 = s;
+  return g_origSRT(d, i, s);
+}
+static HRESULT WINAPI Hook_SVP(IDirect3DDevice9* d, const D3DVIEWPORT9* v) {
+  if (v && RtIsBack()) { D3DVIEWPORT9 n = *v; n.X = (DWORD)(v->X * g_bbSx); n.Y = (DWORD)(v->Y * g_bbSy); n.Width = (DWORD)(v->Width * g_bbSx + 0.5f); n.Height = (DWORD)(v->Height * g_bbSy + 0.5f); return g_origSVP(d, &n); }
+  return g_origSVP(d, v);
+}
+static HRESULT WINAPI Hook_SSR(IDirect3DDevice9* d, const RECT* r) {
+  if (r && RtIsBack()) { RECT n = { (LONG)(r->left * g_bbSx), (LONG)(r->top * g_bbSy), (LONG)(r->right * g_bbSx + 0.5f), (LONG)(r->bottom * g_bbSy + 0.5f) }; return g_origSSR(d, &n); }
+  return g_origSSR(d, r);
+}
+static void BbCaptureSurf(IDirect3DDevice9* d) {
+  IDirect3DSurface9* b = nullptr;
+  if (SUCCEEDED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b)) && b) { g_bbSurf = b; b->Release(); }
+  g_rt0 = nullptr;
+}
 static volatile LONG g_hooked = 0, g_stop = 0;
 static volatile LONG g_frames = 0, g_scenes = 0;
 static bool g_cfgHead = true;
@@ -88,7 +147,9 @@ static BOOL WINAPI Hook_SetCursorPos(int x, int y) {
 }
 static BOOL WINAPI Hook_GetCursorPos(LPPOINT p) {
   if (p && !GameForeground() && g_lastGameCursor.x >= 0) { *p = g_lastGameCursor; return TRUE; }   // aucun mouvement vu par le jeu
-  return g_origGetCursorPos(p);
+  BOOL r = g_origGetCursorPos(p);
+  if (r && p) { HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid); float sx, sy; POINT o; if (pid == GetCurrentProcessId() && dmvr::Desk_CursorScale(w, &sx, &sy, &o)) { p->x = o.x + (LONG)((p->x - o.x) * sx); p->y = o.y + (LONG)((p->y - o.y) * sy); } }
+  return r;
 }
 static BOOL WINAPI Hook_ClipCursor(const RECT* r) {
   if (r && !GameForeground()) return TRUE;
@@ -158,9 +219,11 @@ static HRESULT WINAPI Hook_Reset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) 
   Bridge_ReleaseD3D9();                       // obligatoire avant Reset (ressources DEFAULT)
   if (g_deviceIsEx && g_cfgWindowed && p) { p->Windowed = TRUE; p->FullScreen_RefreshRateInHz = 0; }
   else if (g_hookedDev) ApplyWindowed(p);
+  UINT rOW = 0, rOH = 0; if (p) BbScalePP(p, &rOW, &rOH);
   LogPP("Reset (avant)", p);
   HRESULT hr = g_origReset(d, p);
   Log("Reset -> hr=0x%08lX", (unsigned long)hr);
+  if (p && g_bbActive) { p->BackBufferWidth = rOW; p->BackBufferHeight = rOH; if (SUCCEEDED(hr)) BbCaptureSurf(d); }
   return hr;
 }
 
@@ -222,6 +285,13 @@ static void HookDevice(IDirect3DDevice9* dev) {
   HookPtr(vt[17], (void*)&Hook_Present,  (void**)&g_origPresent,  "IDirect3DDevice9::Present");
   HookPtr(vt[42], (void*)&Hook_EndScene, (void**)&g_origEndScene, "IDirect3DDevice9::EndScene");
   HookPtr(vt[82], (void*)&Hook_DIP,      (void**)&g_origDIP,      "IDirect3DDevice9::DrawIndexedPrimitive");
+  HookPtr(vt[69], (void*)&Hook_SSS,     (void**)&g_origSSS,     "IDirect3DDevice9::SetSamplerState");
+  if (g_bbScale > 1.01f && g_bbVp) {
+    HookPtr(vt[37], (void*)&Hook_SRT, (void**)&g_origSRT, "IDirect3DDevice9::SetRenderTarget");
+    HookPtr(vt[47], (void*)&Hook_SVP, (void**)&g_origSVP, "IDirect3DDevice9::SetViewport");
+    HookPtr(vt[75], (void*)&Hook_SSR, (void**)&g_origSSR, "IDirect3DDevice9::SetScissorRect");
+    BbCaptureSurf(dev);
+  }
 }
 
 // ---- IDirect3D9 ----
@@ -230,6 +300,7 @@ static HRESULT WINAPI Hook_CreateDevice(IDirect3D9* d3d, UINT ad, D3DDEVTYPE t, 
   Log("CreateDevice(adapter=%u type=%d hwnd=%p flags=0x%lX)", ad, (int)t, (void*)w, flags);
   LogPP("  PresentParameters", pp);
   HRESULT hr = E_FAIL;
+  UINT bbOW = 0, bbOH = 0; if (pp) BbScalePP(pp, &bbOW, &bbOH);
   if (g_cfgEx && g_cfgWindowed && g_origCreate9Ex && pp) {
     // Remplace le device par un IDirect3DDevice9Ex fenetre (superset de IDirect3DDevice9).
     D3DPRESENT_PARAMETERS ex = *pp;
@@ -257,6 +328,7 @@ static HRESULT WINAPI Hook_CreateDevice(IDirect3D9* d3d, UINT ad, D3DDEVTYPE t, 
   }
   if (FAILED(hr)) hr = g_origCreateDevice(d3d, ad, t, w, flags, pp, out);
   Log("CreateDevice -> hr=0x%08lX dev=%p isEx=%d windowed=%d", (unsigned long)hr, out ? (void*)*out : nullptr, (int)g_deviceIsEx, pp ? (int)pp->Windowed : -1);
+  if (pp && g_bbActive) { pp->BackBufferWidth = bbOW; pp->BackBufferHeight = bbOH; }   // le jeu garde sa taille d origine
   if (SUCCEEDED(hr) && out) { HookDevice(*out); InstallWindowHooks(pp && pp->hDeviceWindow ? pp->hDeviceWindow : w); }
   return hr;
 }
@@ -271,10 +343,102 @@ static HRESULT WINAPI Hook_CreateDeviceEx(IDirect3D9Ex* d3d, UINT ad, D3DDEVTYPE
   return hr;
 }
 
+// ---- PROTOTYPE : faux bureau plus grand (AllowOversize=1) ----
+// Le jeu refuse une fenetre plus grande que le bureau : on lui annonce un bureau plus grand que l'ecran reel.
+static std::wstring g_iniPath;
+static bool g_fakeDesk = false; static int g_fkW = 0, g_fkH = 0;
+typedef int (WINAPI* PFN_GSM)(int);
+typedef BOOL (WINAPI* PFN_SPIW)(UINT, UINT, PVOID, UINT);
+typedef BOOL (WINAPI* PFN_GMIW)(HMONITOR, LPMONITORINFO);
+typedef HRESULT (WINAPI* PFN_GADM)(IDirect3D9*, UINT, D3DDISPLAYMODE*);
+static PFN_GSM g_origGSM = nullptr; static PFN_SPIW g_origSPIW = nullptr, g_origSPIA = nullptr;
+static PFN_GMIW g_origGMIW = nullptr, g_origGMIA = nullptr; static PFN_GADM g_origGADM = nullptr;
+static int WINAPI Hook_GSM(int n) {
+  int v = g_origGSM(n);
+  if (!g_fakeDesk) return v;
+  switch (n) {
+    case SM_CXSCREEN: case SM_CXFULLSCREEN: case SM_CXMAXIMIZED: case SM_CXVIRTUALSCREEN: return v > g_fkW ? v : g_fkW;
+    case SM_CYSCREEN: case SM_CYFULLSCREEN: case SM_CYMAXIMIZED: case SM_CYVIRTUALSCREEN: return v > g_fkH ? v : g_fkH;
+  }
+  return v;
+}
+static BOOL WINAPI Hook_SPIW(UINT a, UINT b, PVOID c, UINT d) {
+  BOOL r = g_origSPIW(a, b, c, d);
+  if (r && g_fakeDesk && a == SPI_GETWORKAREA && c) { RECT* w = (RECT*)c; w->left = 0; w->top = 0; w->right = g_fkW; w->bottom = g_fkH; }
+  return r;
+}
+static BOOL WINAPI Hook_SPIA(UINT a, UINT b, PVOID c, UINT d) {
+  BOOL r = g_origSPIA(a, b, c, d);
+  if (r && g_fakeDesk && a == SPI_GETWORKAREA && c) { RECT* w = (RECT*)c; w->left = 0; w->top = 0; w->right = g_fkW; w->bottom = g_fkH; }
+  return r;
+}
+static BOOL WINAPI Hook_GMIW(HMONITOR m, LPMONITORINFO mi) {
+  BOOL r = g_origGMIW(m, mi);
+  if (r && g_fakeDesk && mi) { mi->rcMonitor = { 0, 0, g_fkW, g_fkH }; mi->rcWork = mi->rcMonitor; }
+  return r;
+}
+static BOOL WINAPI Hook_GMIA(HMONITOR m, LPMONITORINFO mi) {
+  BOOL r = g_origGMIA(m, mi);
+  if (r && g_fakeDesk && mi) { mi->rcMonitor = { 0, 0, g_fkW, g_fkH }; mi->rcWork = mi->rcMonitor; }
+  return r;
+}
+static HRESULT WINAPI Hook_GADM(IDirect3D9* d, UINT ad, D3DDISPLAYMODE* m) {
+  HRESULT r = g_origGADM(d, ad, m);
+  if (SUCCEEDED(r) && g_fakeDesk && m) { if ((int)m->Width < g_fkW) m->Width = g_fkW; if ((int)m->Height < g_fkH) m->Height = g_fkH; }
+  return r;
+}
+// Curseur : le bureau annonce est plus grand que l'ecran -> on etire les coordonnees du curseur autour de l'origine du client du jeu
+typedef BOOL (WINAPI* PFN_GCP)(LPPOINT);
+static PFN_GCP g_origGCP = nullptr;
+namespace dmvr {
+bool Desk_CursorScale(HWND w, float* sx, float* sy, POINT* o) {
+  *sx = *sy = 1.f; if (!g_fakeDesk || !w) return false;
+  RECT rc; POINT org{ 0, 0 };
+  if (!GetClientRect(w, &rc) || !ClientToScreen(w, &org)) return false;
+  const int rw = g_origGSM ? g_origGSM(SM_CXSCREEN) : GetSystemMetrics(SM_CXSCREEN), rh = g_origGSM ? g_origGSM(SM_CYSCREEN) : GetSystemMetrics(SM_CYSCREEN);
+  const int availW = rw - org.x, availH = rh - org.y;
+  if (availW > 100 && rc.right > availW) *sx = (float)rc.right / (float)availW;
+  if (availH > 100 && rc.bottom > availH) *sy = (float)rc.bottom / (float)availH;
+  *o = org; return *sx > 1.001f || *sy > 1.001f;
+}
+}
+static BOOL WINAPI Hook_GCP(LPPOINT p) {
+  BOOL r = g_origGCP(p);
+  if (r && g_fakeDesk && p) {
+    HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid);
+    float sx, sy; POINT o;
+    if (pid == GetCurrentProcessId() && dmvr::Desk_CursorScale(w, &sx, &sy, &o)) { p->x = o.x + (LONG)((p->x - o.x) * sx); p->y = o.y + (LONG)((p->y - o.y) * sy); }
+  }
+  return r;
+}
+typedef LRESULT (WINAPI* PFN_DMW)(const MSG*);
+static PFN_DMW g_origDMW = nullptr, g_origDMA = nullptr;
+static void ScaleMouseMsg(MSG& m) {
+  if (!g_fakeDesk || m.message < WM_MOUSEMOVE || m.message > WM_MBUTTONDBLCLK || m.message == 0x20A) return;
+  float sx, sy; POINT o; if (!dmvr::Desk_CursorScale(m.hwnd, &sx, &sy, &o)) return;
+  int x = (short)LOWORD(m.lParam), y = (short)HIWORD(m.lParam);
+  x = (int)(x * sx); y = (int)(y * sy);
+  m.lParam = MAKELPARAM((WORD)(short)x, (WORD)(short)y);
+}
+static LRESULT WINAPI Hook_DMW(const MSG* m) { MSG c = *m; ScaleMouseMsg(c); return g_origDMW(&c); }
+static LRESULT WINAPI Hook_DMA(const MSG* m) { MSG c = *m; ScaleMouseMsg(c); return g_origDMA(&c); }
+namespace dmvr { int Desk_RealMetric(int n) { return g_origGSM ? g_origGSM(n) : GetSystemMetrics(n); } }
+static void InstallFakeDesktop() {
+  { const int fh = GetPrivateProfileIntW(L"Render", L"FitHeight", 1400, g_iniPath.c_str()); g_fkW = GetSystemMetrics(SM_CXSCREEN); g_fkH = fh + 80; { wchar_t a[32] = {}, b[32] = {}; GetPrivateProfileStringW(L"Render", L"HmdHalfH", L"0.9425", a, 32, g_iniPath.c_str()); GetPrivateProfileStringW(L"Render", L"HmdHalfV", L"0.9599", b, 32, g_iniPath.c_str()); const float hh = (float)_wtof(a), hv = (float)_wtof(b); const int fw = (hh > 0.3f && hv > 0.3f) ? (int)(fh * tanf(hh) / tanf(hv)) + 80 : 0; if (g_fkW < fw) g_fkW = fw; } const int rh = GetSystemMetrics(SM_CYSCREEN); if (g_fkH < rh) g_fkH = rh; }   // meme largeur que l ecran : la fenetre reste centree horizontalement et collee en haut
+  g_fakeDesk = true;
+  HookPtr((void*)&GetSystemMetrics, (void*)&Hook_GSM, (void**)&g_origGSM, "GetSystemMetrics");
+  HookPtr((void*)&SystemParametersInfoW, (void*)&Hook_SPIW, (void**)&g_origSPIW, "SystemParametersInfoW");
+  HookPtr((void*)&SystemParametersInfoA, (void*)&Hook_SPIA, (void**)&g_origSPIA, "SystemParametersInfoA");
+  HookPtr((void*)&GetMonitorInfoW, (void*)&Hook_GMIW, (void**)&g_origGMIW, "GetMonitorInfoW");
+  HookPtr((void*)&GetMonitorInfoA, (void*)&Hook_GMIA, (void**)&g_origGMIA, "GetMonitorInfoA");
+  HookPtr((void*)&DispatchMessageW, (void*)&Hook_DMW, (void**)&g_origDMW, "DispatchMessageW");
+  HookPtr((void*)&DispatchMessageA, (void*)&Hook_DMA, (void**)&g_origDMA, "DispatchMessageA");
+}
 static void HookD3D9Object(IDirect3D9* d3d) {
   if (!d3d || g_hookedCD) return;
   void** vt = *reinterpret_cast<void***>(d3d);
   g_hookedCD = HookPtr(vt[16], (void*)&Hook_CreateDevice, (void**)&g_origCreateDevice, "IDirect3D9::CreateDevice");
+  if (g_fakeDesk) HookPtr(vt[8], (void*)&Hook_GADM, (void**)&g_origGADM, "IDirect3D9::GetAdapterDisplayMode");
 }
 
 static IDirect3D9* WINAPI Hook_Direct3DCreate9(UINT sdk) {
@@ -322,7 +486,6 @@ static DWORD WINAPI WaitThread(LPVOID) {
   return 0;
 }
 
-static std::wstring g_iniPath;
 static int g_fitW = 0, g_fitH2 = 0;   // resolution adaptee au casque a reecrire en quittant
 // Le lanceur wiltOS impose la resolution au jeu (ligne de commande) depuis _mods\core\user_settings.json :
 // c'est la vraie source, le registre est ecrase par elle.
@@ -402,7 +565,9 @@ void Cfg_FitGameRes(bool on, int height, float hh, float hv) {
     const float asp = tanf(hh) / tanf(hv);
     int maxH = (wa.bottom - wa.top) - frameY, maxW = (wa.right - wa.left) - frameX;
     if (maxW > 0 && maxH > 0 && maxH * asp > maxW) maxH = (int)(maxW / asp);
-    if (maxH > 480 && height > maxH) { Log("Config: hauteur adaptee %d -> %d (la fenetre doit tenir dans le bureau)", height, maxH); height = maxH; }
+    const bool oversize = GetPrivateProfileIntW(L"Render", L"AllowOversize", 1, g_iniPath.c_str()) != 0;   // essai : ne pas limiter la fenetre au bureau
+    if (oversize && height > maxH) Log("Config: AllowOversize=1, hauteur %d conservee (bureau : %d)", height, maxH);
+    else if (maxH > 480 && height > maxH) { Log("Config: hauteur adaptee %d -> %d (la fenetre doit tenir dans le bureau)", height, maxH); height = maxH; }
     int H = height & ~1, W = (int)(height * asp + 0.5f) & ~1; g_fitW = W; g_fitH2 = H; SetGameRes(W, H, 1);
   }
   else {
@@ -424,7 +589,7 @@ static void LoadConfig() {
     GetPrivateProfileStringW(L"Render", L"HmdHalfH", L"0", b, 32, g_iniPath.c_str()); float hh = (float)_wtof(b);
     GetPrivateProfileStringW(L"Render", L"HmdHalfV", L"0", b, 32, g_iniPath.c_str()); float hv = (float)_wtof(b);
     if (hh > 0.3f && hv > 0.3f) Cfg_FitGameRes(GetPrivateProfileIntW(L"Render", L"FitHmd", 1, g_iniPath.c_str()) != 0,
-                                               GetPrivateProfileIntW(L"Render", L"FitHeight", 1440, g_iniPath.c_str()), hh, hv);
+                                               GetPrivateProfileIntW(L"Render", L"FitHeight", 1400, g_iniPath.c_str()), hh, hv);
   }
   std::wstring ini = ModDir() + L"\\dark_messiah_vr.ini";
   if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -480,6 +645,11 @@ static void LoadConfig() {
   wchar_t extraW[256] = {}; GetPrivateProfileStringW(L"Render", L"ExtraCmds", L"", extraW, 256, ini.c_str());
   char extra[256] = {}; WideCharToMultiByte(CP_ACP, 0, extraW, -1, extra, sizeof(extra) - 1, nullptr, nullptr);
   View_ConfigureConsole(GetPrivateProfileIntW(L"Render", L"HideViewmodel", 0, ini.c_str()) != 0, extra);
+  { wchar_t sb[32] = {}; GetPrivateProfileStringW(L"Render", L"BackbufferScale", L"1.0", sb, 32, ini.c_str()); g_bbScale = (float)_wtof(sb); g_bbVp = GetPrivateProfileIntW(L"Render", L"BackbufferViewport", 0, ini.c_str()) != 0; }
+  Input_SetInvertPitch(GetPrivateProfileIntW(L"Input", L"InvertClimb", 0, ini.c_str()) != 0);
+  { auto g = [&](const wchar_t* k) { wchar_t b[32] = {}; GetPrivateProfileStringW(L"Bow", k, L"0", b, 32, ini.c_str()); return (float)_wtof(b); }; View_SetArrowOffset(g(L"ArrowOffX"), g(L"ArrowOffY"), g(L"ArrowOffZ")); }
+  View_SetArrowMove(GetPrivateProfileIntW(L"Bow", L"ArrowMove", 0, ini.c_str()));
+  View_SetSrvDiag(GetPrivateProfileIntW(L"Bow", L"SrvDiag", 0, ini.c_str()) != 0);
   if (GetPrivateProfileIntW(L"Input", L"Enabled", -1, ini.c_str()) == -1) {
     WritePrivateProfileStringW(L"Input", L"Enabled", L"1", ini.c_str());      // manettes Touch -> clavier/souris
     WritePrivateProfileStringW(L"Input", L"TurnSpeed", L"1200", ini.c_str());  // pixels souris/s a pleine deflexion du stick droit
@@ -529,6 +699,7 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
     LoadConfig();
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK) { Log("MH_Initialize a echoue: %s", MH_StatusToString(s)); break; }
+    if (GetPrivateProfileIntW(L"Render", L"AllowOversize", 1, g_iniPath.c_str()) != 0) InstallFakeDesktop();
     if (g_cfgKeepRunning) {
       HookPtr((void*)&SetWindowsHookExA, (void*)&Hook_SetHookA, (void**)&g_origSetHookA, "SetWindowsHookExA");
       HookPtr((void*)&SetWindowsHookExW, (void*)&Hook_SetHookW, (void**)&g_origSetHookW, "SetWindowsHookExW");

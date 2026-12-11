@@ -309,6 +309,10 @@ static bool g_pointing = false; static int g_ptrHand = 1;
 static bool g_hudFrozen = false, g_frozenMenu = false; static float g_frozenC[3] = {}, g_hudFrozenQuat[4] = {0,0,0,1};
 static float g_aspect = 9.f / 16.f;
 static float g_menuDist = 2.2f, g_menuWidth = 4.0f; static bool g_menuCurved = true;
+static bool g_winFixed = true;   // menu de demarrage et calibrage : direction du recentrage Meta (avant de l espace LOCAL) ; pause et inventaire : face au joueur
+static bool g_everInGame = false;   // une partie a deja ete lancee : les menus sont alors des menus de pause (face au joueur) ; sinon menu de demarrage (direction Meta)
+static bool WinFixedNow() { return g_winFixed && !g_everInGame; }
+static float HeadYawNow() { const float x = g_headQuat[0], y = g_headQuat[1], z = g_headQuat[2], w = g_headQuat[3]; return atan2f(2.f * (x * z + y * w), 1.f - 2.f * (x * x + y * y)); }
 static Sc g_scLine; static bool g_lineFilled = false;
 
 // Surface pointable : plan plat (c = centre du plan) ou portion de cylindre vertical (c = centre du cylindre, rayon R, angle theta).
@@ -448,13 +452,15 @@ void Xr_SetPointing(bool on, int hand, bool menuKind) {
   g_ptrHand = hand & 1;
   if (on && !g_hudFrozen && Xr_StereoActive() && g_headValid) {   // gele le HUD dans la piece pendant le pointage
     for (int i = 0; i < 3; ++i) g_frozenC[i] = g_headPos[i];
-    { float qz[4]; RollCorrection(qz); QMul(g_headQuat, qz, g_hudFrozenQuat); }
+    { float yw = WinFixedNow() ? 0.f : HeadYawNow(); QuatFromBasis({ cosf(yw), 0.f, -sinf(yw) }, { 0.f, 1.f, 0.f }, { sinf(yw), 0.f, cosf(yw) }, g_hudFrozenQuat); }   // pause et inventaire : face au joueur a l ouverture, lacet seul (droite, ni inclinaison ni roulis)
     g_frozenMenu = menuKind;
     g_hudFrozen = true;
   }
   if (!on || !Xr_StereoActive()) g_hudFrozen = false;
   g_pointing = on;
 }
+void Xr_SetEverInGame(bool on) { g_everInGame = on; }
+void Xr_SetWindowsFixedDir(bool fixed) { if (fixed != g_winFixed) { g_winFixed = fixed; g_menuPlaced = false; } }
 void Xr_SetMenuLayout(float distance, float width, bool curved) {
   if (distance > 0.3f) g_menuDist = distance;
   if (width > 0.3f) g_menuWidth = width;
@@ -619,6 +625,9 @@ static void ArcText(HDC dc, const char* txt, float a0, float r, int h) {
     a += (w[i] / r) / d2r;
   }
 }
+// palette de l'anneau (PV / mana par defaut ; l'epee la remplace pour sa propre jauge) : moitie gauche, moitie droite, teinte d'alerte, cible d'eclat
+static const BYTE* g_pL = theme::HP; static const BYTE* g_pLd = theme::HP_DARK; static const BYTE* g_pR = theme::MANA; static const BYTE* g_pRd = theme::MANA_DARK;
+static BYTE g_gL[3] = { 255, 60, 45 }, g_gR[3] = { 90, 180, 255 }, g_tL[3] = { 255, 150, 120 }, g_tR[3] = { 150, 220, 255 };
 static void DrawRing(UINT32* px, HDC dc, UINT32* mask, float hpFrac, float manaFrac, const char* hpTxt, const char* manaTxt, float hpGlow, float manaGlow) {
   auto clamp01 = [](float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); };
   hpFrac = clamp01(hpFrac); manaFrac = clamp01(manaFrac);
@@ -646,7 +655,7 @@ static void DrawRing(UINT32* px, HDC dc, UINT32* mask, float hpFrac, float manaF
       float rim = fmaxf(fmaxf(0.f, 1.8f - fabsf(r - RG_B0)), fmaxf(0.f, 1.8f - fabsf(r - RG_B1)));
       mixc(rr, gg, bb, theme::SILVER_LO, fminf(l2, 1.f)); mixc(rr, gg, bb, theme::SILVER, fminf(l1, 1.f)); mixc(rr, gg, bb, theme::SILVER_HI, fminf(rim, 1.f));
       float gl = ang > 180.f ? hpGlow : manaGlow;
-      if (gl > 0.f) { static const BYTE red[3] = { 255, 60, 45 }, blue[3] = { 90, 180, 255 }; mixc(rr, gg, bb, ang > 180.f ? red : blue, gl * 0.6f); }
+      if (gl > 0.f) { mixc(rr, gg, bb, ang > 180.f ? g_gL : g_gR, gl * 0.6f); }
       a = fmaxf(a, fminf(fmaxf(fmaxf(l1, l2), rim), 1.f)) * cv;
       put(a, rr, gg, bb); continue;
     }
@@ -670,7 +679,7 @@ static void DrawRing(UINT32* px, HDC dc, UINT32* mask, float hpFrac, float manaF
       bool lft = ang > 180.f; float gl = lft ? (ang <= hpEnd ? hpGlow : 0.f) : (ang >= mnEnd ? manaGlow : 0.f);
       if (gl > 0.f && dist < AU && (ang > RG_GAP && ang < 360.f - RG_GAP) && fabsf(ang - 180.f) > RG_GAP) {
         float k = (1.f - dist / AU); float a = k * k * gl * 0.9f;
-        float cr = lft ? 255.f : 90.f, cg = lft ? 50.f : 170.f, cb = lft ? 35.f : 255.f;
+        float cr = lft ? g_gL[0] : g_gR[0], cg = lft ? g_gL[1] : g_gR[1], cb = lft ? g_gL[2] : g_gR[2];
         px[y * WR_W + x] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(cr * a) << 16) | ((UINT32)(cg * a) << 8) | (UINT32)(cb * a);
       } else px[y * WR_W + x] = 0;
       continue;
@@ -678,10 +687,10 @@ static void DrawRing(UINT32* px, HDC dc, UINT32* mask, float hpFrac, float manaF
     float rr, gg, bb;
     bool left = ang > 180.f;
     float gapCov = fminf(fabsf(ang - 180.f), fminf(ang, 360.f - ang)) * (3.14159265f / 180.f) * r - RG_GAP * (3.14159265f / 180.f) * r;
-    if (left) { bool full = ang <= hpEnd; const BYTE* c = full ? theme::HP : theme::HP_DARK; rr = c[0]; gg = c[1]; bb = c[2];
-                if (full && hpGlow > 0.f) { rr += (255.f - rr) * hpGlow; gg += (150.f - gg) * hpGlow; bb += (120.f - bb) * hpGlow; } }   // PV bas : rouge lumineux (presque blanc au pic)
-    else      { bool full = ang >= mnEnd; const BYTE* c = full ? theme::MANA : theme::MANA_DARK; rr = c[0]; gg = c[1]; bb = c[2];
-                if (full && manaGlow > 0.f) { rr += (150.f - rr) * manaGlow; gg += (220.f - gg) * manaGlow; bb += (255.f - bb) * manaGlow; } }   // mana basse : bleu lumineux
+    if (left) { bool full = ang <= hpEnd; const BYTE* c = full ? g_pL : g_pLd; rr = c[0]; gg = c[1]; bb = c[2];
+                if (full && hpGlow > 0.f) { rr += (g_tL[0] - rr) * hpGlow; gg += (g_tL[1] - gg) * hpGlow; bb += (g_tL[2] - bb) * hpGlow; } }   // PV bas : rouge lumineux (presque blanc au pic)
+    else      { bool full = ang >= mnEnd; const BYTE* c = full ? g_pR : g_pRd; rr = c[0]; gg = c[1]; bb = c[2];
+                if (full && manaGlow > 0.f) { rr += (g_tR[0] - rr) * manaGlow; gg += (g_tR[1] - gg) * manaGlow; bb += (g_tR[2] - bb) * manaGlow; } }   // mana basse : bleu lumineux
     float edgeIn = r - RG_IN;                                        // lueur du cote de la partie restante
     (void)edgeIn;
     float edge = fminf(RG_OUT - r, r - RG_IN);                       // liseres argent (metal de l'inventaire) + filet sombre grave
@@ -722,7 +731,7 @@ static void DrawRing(UINT32* px, HDC dc, UINT32* mask, float hpFrac, float manaF
 static Sc g_scEmb; static XrCompositionLayerQuad g_embQ; static bool g_embFilled = false;
 static uint32_t AddMenuEmblem(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   if (Xr_StereoActive() && !g_frozenMenu) return n;
-  if (!Logo_Pixels()) return n;
+  if (Ui_Suppressed() || !Logo_Pixels()) return n;
   Plane p; if (!CurrentPlane(&p)) return n;
   if (!g_scEmb.h && !EnsureSc(g_scEmb, LOGO_S, LOGO_S, "emblem menu")) return n;
   if (!g_embFilled) {
@@ -789,6 +798,241 @@ static uint32_t AddWristLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
   return n;
 }
 
+// ---- Vignette de confort : quad fixe devant le visage, noir sur les bords ; l'ouverture se referme quand on se deplace / tourne ----
+static const UINT VG_S = 256;
+static Sc g_scVig; static XrCompositionLayerQuad g_vigQ;
+static bool g_vigOn = false; static float g_vigStr = 0.8f, g_vigClose = 0.7f, g_vigAct = 0.f, g_vigCur = 0.f;
+static int g_vigDrawn = -1;
+void Xr_SetVignette(bool on, float strength, float closing) { g_vigOn = on; g_vigStr = strength < 0.f ? 0.f : (strength > 1.f ? 1.f : strength); g_vigClose = closing < 0.f ? 0.f : (closing > 1.f ? 1.f : closing); }
+void Xr_SetComfortActivity(float a) { g_vigAct = a < 0.f ? 0.f : (a > 1.f ? 1.f : a); }
+static uint32_t AddVignette(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  static DWORD last = 0; DWORD now = GetTickCount(); float dt = last ? (now - last) * 0.001f : 0.f; last = now; if (dt > 0.1f) dt = 0.1f;
+  float target = g_vigOn && !g_pointing ? g_vigAct : 0.f;
+  float rate = target > g_vigCur ? 6.f : 2.f;                       // se ferme vite, se rouvre doucement
+  g_vigCur += (target - g_vigCur) * fminf(1.f, rate * dt);
+  if (g_vigCur < 0.01f) { g_vigCur = 0.f; return n; }
+  if (!g_scVig.h && !EnsureSc(g_scVig, VG_S, VG_S, "vignette")) return n;
+  int lvl = (int)(g_vigCur * 32.f + 0.5f);
+  if (lvl != g_vigDrawn) {
+    static UINT32 px[VG_S * VG_S];
+    const float rc = 1.15f - 0.75f * g_vigClose * ((float)lvl / 32.f);   // rayon (0..1 = bord du quad) de la zone claire
+    for (UINT y = 0; y < VG_S; ++y) for (UINT x = 0; x < VG_S; ++x) {
+      float dx = ((x + 0.5f) / VG_S - 0.5f) * 2.f, dy = ((y + 0.5f) / VG_S - 0.5f) * 2.f, r = sqrtf(dx * dx + dy * dy);
+      float t = (r - rc) / 0.35f; t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t); t = t * t * (3.f - 2.f * t);
+      px[y * VG_S + x] = ((UINT32)(t * g_vigStr * 255.f + 0.5f)) << 24;   // noir pre-multiplie
+    }
+    if (!FillSc(ctx, g_scVig, px, VG_S)) return n;
+    g_vigDrawn = lvl;
+  }
+  XrCompositionLayerQuad& q = g_vigQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scVig.h; q.subImage.imageRect = { {0, 0}, {(int32_t)VG_S, (int32_t)VG_S} };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.f, 0.f, -0.5f }; q.size = { 3.0f, 3.0f };
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
+  return n;
+}
+// ---- Compteur de FPS : petit texte fixe en haut a droite du champ de vision (images soumises au casque par seconde) ----
+static const UINT FP_W = 256, FP_H = 64;
+static Sc g_scFps; static XrCompositionLayerQuad g_fpsQ; static bool g_fpsOn = false; static int g_fpsShown = -1;
+void Xr_SetShowFps(bool on) { g_fpsOn = on; }
+static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  if (!g_fpsOn) { g_fpsShown = -1; return n; }
+  static DWORD t0 = 0; static int cnt = 0, fps = 0; DWORD now = GetTickCount(); ++cnt;
+  if (!t0) t0 = now; else if (now - t0 >= 500) { fps = (int)(cnt * 1000.f / (now - t0) + 0.5f); cnt = 0; t0 = now; }
+  if (!g_scFps.h && !EnsureSc(g_scFps, FP_W, FP_H, "fps")) return n;
+  if (fps != g_fpsShown) {
+    HDC dc = CreateCompatibleDC(nullptr);
+    BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = FP_W; bi.bmiHeader.biHeight = -(LONG)FP_H;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr; HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp || !bits) { DeleteDC(dc); return n; }
+    HGDIOBJ ob = SelectObject(dc, bmp); memset(bits, 0, FP_W * FP_H * 4);
+    HFONT f = theme::MakeFont(44, true); HGDIOBJ of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT); SetTextAlign(dc, TA_RIGHT | TA_TOP);
+    char s[32]; int len = sprintf_s(s, "%d FPS", fps);
+    SetTextColor(dc, RGB(255, 0, 0));
+    for (int oy = -2; oy <= 2; oy += 2) for (int ox = -2; ox <= 2; ox += 2) if (ox || oy) TextOutA(dc, FP_W - 10 + ox, 8 + oy, s, len);
+    SetTextColor(dc, RGB(0, 255, 0)); TextOutA(dc, FP_W - 10, 8, s, len);
+    GdiFlush();
+    static UINT32 px[FP_W * FP_H]; const UINT32* m = (const UINT32*)bits;
+    for (UINT i = 0; i < FP_W * FP_H; ++i) {
+      float o = ((m[i] >> 16) & 255) / 255.f, l = ((m[i] >> 8) & 255) / 255.f;
+      float a = o + (1.f - o) * l, c = l * 0.35f + 0.55f * l * (fps >= 60 ? 0.f : 0.f);
+      c = l; px[i] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(c * 255.f) << 16) | ((UINT32)(c * 255.f) << 8) | (UINT32)(c * 255.f);
+    }
+    SelectObject(dc, of); DeleteObject(f); SelectObject(dc, ob); DeleteObject(bmp); DeleteDC(dc);
+    if (!FillSc(ctx, g_scFps, px, FP_W)) return n;
+    g_fpsShown = fps;
+  }
+  XrCompositionLayerQuad& q = g_fpsQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scFps.h; q.subImage.imageRect = { {0, 0}, {(int32_t)FP_W, (int32_t)FP_H} };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.20f, 0.17f, -0.7f }; q.size = { 0.16f, 0.04f };
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
+  return n;
+}
+// ---- Jauge de charge de l'arc : barre verticale accrochee a la main de l'arc, le long du bois superieur (gris fume, argent tresse, bleu) ----
+static const UINT BG_W = 64, BG_H = 256;
+static Sc g_scBg; static XrCompositionLayerQuad g_bgQ; static bool g_bgOn = true; static float g_bgFrac = -1.f; static int g_bgShown = -1;
+static float g_bfP[3], g_bfQ[4]; static DWORD g_bfTick = 0;
+void Xr_SetBowFrame(const float pos[3], const float quat[4], const float cpos[3], const float cquat[4]) {   // repere de l arc (local manette) + pose de la manette au meme instant -> pose monde
+  const float* u = cquat; float cx = u[1] * pos[2] - u[2] * pos[1], cy = u[2] * pos[0] - u[0] * pos[2], cz = u[0] * pos[1] - u[1] * pos[0];
+  float dx = u[1] * cz - u[2] * cy, dy = u[2] * cx - u[0] * cz, dz = u[0] * cy - u[1] * cx;
+  g_bfP[0] = cpos[0] + pos[0] + 2.f * (u[3] * cx + dx); g_bfP[1] = cpos[1] + pos[1] + 2.f * (u[3] * cy + dy); g_bfP[2] = cpos[2] + pos[2] + 2.f * (u[3] * cz + dz);
+  QMul(cquat, quat, g_bfQ); g_bfTick = GetTickCount();
+}
+static float g_bgPos[3] = { 0.03f, 0.08f, 0.30f }, g_bgZ = 0.f, g_bgRot[3] = { 0.f, 0.f, 0.f };   // decalage lateral, hauteur du bas, longueur (m) ; profondeur ; rotation XYZ (deg)
+void Xr_SetBowGaugeOn(bool on) { g_bgOn = on; }
+void Xr_SetBowGauge(float frac) { g_bgFrac = frac; }
+void Xr_SetBowGaugePos(float xcm, float ycm, float lencm, float zcm, float rx, float ry, float rz) { g_bgPos[0] = xcm * 0.01f; g_bgPos[1] = ycm * 0.01f; g_bgPos[2] = lencm * 0.01f; g_bgZ = zcm * 0.01f; g_bgRot[0] = rx; g_bgRot[1] = ry; g_bgRot[2] = rz; }
+static uint32_t AddBowGauge(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  if (!g_bgOn || g_bgFrac < 0.f || !g_gripSp[0]) { g_bgShown = -1; return n; }
+  if (!g_scBg.h && !EnsureSc(g_scBg, BG_W, BG_H, "jauge arc")) return n;
+  const float fr = g_bgFrac > 1.f ? 1.f : g_bgFrac; const bool ready = g_bgFrac >= 1.f;
+  const float pulse = ready ? 0.5f + 0.5f * sinf(GetTickCount() * 0.010f) : 0.f;
+  const int key = (int)(fr * 128.f) + (ready ? 1000 + (int)(pulse * 12.f) : 0);   // la pulsation de l'etat pret : 13 niveaux
+  if (key != g_bgShown) {
+    // Fuseau effile (comme un limbe d'arc) : bordure argent tressee suivant le contour, interieur sombre grave de graduations, remplissage bleu mana de bas en haut
+    // avec un front lumineux, losanges argent aux deux pointes, aura douce autour (renforcee et pulsante quand la corde est pleinement tendue).
+    static UINT32 px[BG_W * BG_H];
+    const float cxm = BG_W * 0.5f, HW = 17.f, Y0 = 12.f, Y1 = BG_H - 12.f, BRD = 5.f, PI = 3.14159265f;
+    const float fillY = (Y1 - 6.f) - (Y1 - Y0 - 12.f) * fr;                 // ordonnee du front de remplissage (bas -> haut)
+    auto mixc = [](float* o, const BYTE* c, float t) { for (int i = 0; i < 3; ++i) o[i] += (c[i] - o[i]) * t; };
+    for (int y = 0; y < (int)BG_H; ++y) for (int x = 0; x < (int)BG_W; ++x) {
+      const float t = (Y1 - (y + 0.5f)) / (Y1 - Y0);                       // 0 bas -> 1 haut
+      const float dx = fabsf(x + 0.5f - cxm);
+      float hw = (t > 0.f && t < 1.f) ? HW * powf(sinf(PI * t), 0.55f) : 0.f;
+      const float e = hw - dx;                                              // distance au contour (>0 dedans)
+      float o[3] = { 0, 0, 0 }, a = 0.f;
+      // aura exterieure
+      const float aura = (ready ? 0.35f + 0.5f * pulse : 0.10f + 0.25f * fr) * (1.f - fminf(1.f, (-e) / 13.f)); const float ya = y < Y0 ? Y0 - y : (y > Y1 ? y - Y1 : 0.f);
+      if (e < 0.f) {
+        float k = aura * (1.f - fminf(1.f, ya / 13.f)); if (k > 0.f && t > -0.06f && t < 1.06f) { a = k * k; o[0] = 110; o[1] = 200; o[2] = 255; }
+      } else {
+        a = fminf(e + 0.5f, 1.f);
+        if (e < BRD) {                                                       // bordure tressee : deux brins croises le long du contour
+          const float ph = y * 0.55f, s1 = 0.5f + 0.5f * sinf(ph + dx * 0.9f), s2 = 0.5f + 0.5f * sinf(ph + PI + dx * 0.9f);
+          o[0] = theme::CELL[0]; o[1] = theme::CELL[1]; o[2] = theme::CELL[2];
+          mixc(o, theme::SILVER_LO, fminf(s2 * 1.2f, 1.f)); mixc(o, theme::SILVER, fminf(s1 * 1.2f, 1.f));
+          if (e < 1.6f || e > BRD - 1.6f) mixc(o, theme::SILVER_HI, 0.8f);
+        } else {                                                             // interieur
+          const bool full = y >= fillY;
+          if (!full) { o[0] = 24; o[1] = 28; o[2] = 36; if (hw > 0.f) mixc(o, theme::MANA_DARK, 0.35f); }
+          else {
+            const float depth = (y - fillY) / fmaxf(1.f, (Y1 - fillY));      // 0 au front -> 1 au pied
+            o[0] = 120; o[1] = 215; o[2] = 255;
+            mixc(o, theme::MANA, ready ? 0.f : fminf(1.f, 0.35f + depth * 0.65f));
+            const float front = expf(-(y - fillY) / 5.f); o[0] += (255 - o[0]) * front * 0.85f; o[1] += (255 - o[1]) * front * 0.85f; o[2] += (255 - o[2]) * front * 0.85f;
+            const float hl = fmaxf(0.f, 1.f - dx / 5.f) * 0.35f; o[0] += (255 - o[0]) * hl; o[1] += (255 - o[1]) * hl; o[2] += (255 - o[2]) * hl;   // reflet central
+            if (ready) { const float w = 0.25f + 0.35f * pulse; o[0] += (255 - o[0]) * w; o[1] += (255 - o[1]) * w; o[2] += (255 - o[2]) * w; }
+          }
+          for (int q4 = 1; q4 <= 3; ++q4) { const float ty = Y1 - 6.f - (Y1 - Y0 - 12.f) * q4 * 0.25f; if (fabsf(y + 0.5f - ty) < 1.1f) mixc(o, theme::SILVER_LO, 0.75f); }   // graduations : quarts
+        }
+      }
+      // losanges argent aux deux pointes (comme sur les anneaux de PV / mana)
+      for (int s = 0; s < 2; ++s) { const float cy = s ? Y0 - 3.f : Y1 + 3.f, d = fabsf(x + 0.5f - cxm) * 1.5f + fabsf(y + 0.5f - cy);
+        if (d < 9.f) { o[0] = theme::SILVER[0]; o[1] = theme::SILVER[1]; o[2] = theme::SILVER[2]; if (d > 7.f) mixc(o, theme::SILVER_LO, 0.9f); else if (d < 3.f) mixc(o, theme::SILVER_HI, 0.9f); a = fminf(9.f - d, 1.f) * 0.98f > a ? fminf(9.f - d, 1.f) * 0.98f : a; } }
+      px[y * BG_W + x] = a <= 0.f ? 0 : ((UINT32)(a * 255.f) << 24) | ((UINT32)(fminf(o[0], 255.f) * a) << 16) | ((UINT32)(fminf(o[1], 255.f) * a) << 8) | (UINT32)(fminf(o[2], 255.f) * a);
+    }
+    if (!FillSc(ctx, g_scBg, px, BG_W)) return n;
+    g_bgShown = key;
+  }
+  XrCompositionLayerQuad& q = g_bgQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_gripSp[0]; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scBg.h; q.subImage.imageRect = { {0, 0}, {(int32_t)BG_W, (int32_t)BG_H} };
+  {   // rotation R = Rz * Ry * Rx autour du bas de la barre (comme la jauge du poignet) ; le centre du quad suit
+    const float k = 3.14159265f / 360.f;
+    float qx[4] = { sinf(g_bgRot[0] * k), 0, 0, cosf(g_bgRot[0] * k) }, qy[4] = { 0, sinf(g_bgRot[1] * k), 0, cosf(g_bgRot[1] * k) },
+          qz[4] = { 0, 0, sinf(g_bgRot[2] * k), cosf(g_bgRot[2] * k) }, t1[4], r[4];
+    QMul(qy, qx, t1); QMul(qz, t1, r);
+    const float len = g_bgPos[2]; q.size = { len * (float)BG_W / (float)BG_H, len };
+    const float vx = 0.f, vy = len * 0.5f, vz = 0.f;   // demi-barre vers le haut, tournee par r
+    float cx = r[1] * vz - r[2] * vy, cy = r[2] * vx - r[0] * vz, cz = r[0] * vy - r[1] * vx;          // u x v
+    float dx = r[1] * cz - r[2] * cy, dy = r[2] * cx - r[0] * cz, dz = r[0] * cy - r[1] * cx;          // u x (u x v)
+    q.pose.orientation = { r[0], r[1], r[2], r[3] };
+    q.pose.position = { g_bgPos[0] + vx + 2.f * (r[3] * cx + dx), g_bgPos[1] + vy + 2.f * (r[3] * cy + dy), g_bgZ + vz + 2.f * (r[3] * cz + dz) };
+    const bool fresh = GetTickCount() - g_bfTick < 250; q.space = fresh ? g_space : g_gripSp[0];
+    if (fresh) {   // pose reelle de l arc dans le monde (reperee a l instant du rendu du jeu) * pose locale de la barre : la jauge reste collee a l arc, meme fige
+      float lq[4] = { g_bfQ[0], g_bfQ[1], g_bfQ[2], g_bfQ[3] }, o[4];
+      float px = q.pose.position.x, py = q.pose.position.y, pz = q.pose.position.z;
+      float cx2 = lq[1] * pz - lq[2] * py, cy2 = lq[2] * px - lq[0] * pz, cz2 = lq[0] * py - lq[1] * px;
+      float dx2 = lq[1] * cz2 - lq[2] * cy2, dy2 = lq[2] * cx2 - lq[0] * cz2, dz2 = lq[0] * cy2 - lq[1] * cx2;
+      q.pose.position = { g_bfP[0] + px + 2.f * (lq[3] * cx2 + dx2), g_bfP[1] + py + 2.f * (lq[3] * cy2 + dy2), g_bfP[2] + pz + 2.f * (lq[3] * cz2 + dz2) };
+      QMul(lq, r, o); q.pose.orientation = { o[0], o[1], o[2], o[3] };
+    }
+  }
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
+  return n;
+}
+// ---- Epee : barre de charge (attaque lourde) et lueur de parade, posees le long de la lame (repere de la manette droite) ----
+static Sc g_scBl; static XrCompositionLayerQuad g_blQ[4]; static float g_bdP[3], g_bdQ[4], g_blThick = 0.03f, g_blWidth = 0.07f; static DWORD g_bdTick = 0;   // pose monde de l epee (repere : X largeur, Y vers la pointe, Z normale de la face)
+void Xr_SetBladeFrame(const float pos[3], const float quat[4], const float cpos[3], const float cquat[4]) {
+  const float* u = cquat; float cx = u[1] * pos[2] - u[2] * pos[1], cy = u[2] * pos[0] - u[0] * pos[2], cz = u[0] * pos[1] - u[1] * pos[0];
+  float dx = u[1] * cz - u[2] * cy, dy = u[2] * cx - u[0] * cz, dz = u[0] * cy - u[1] * cx;
+  g_bdP[0] = cpos[0] + pos[0] + 2.f * (u[3] * cx + dx); g_bdP[1] = cpos[1] + pos[1] + 2.f * (u[3] * cy + dy); g_bdP[2] = cpos[2] + pos[2] + 2.f * (u[3] * cz + dz);
+  QMul(cquat, quat, g_bdQ); g_bdTick = GetTickCount();
+} static bool g_blOn = true; static float g_blFrac = -1.f; static bool g_blParry = false; static int g_blShown = -1;
+void Xr_SetBladeOn(bool on) { g_blOn = on; }
+void Xr_SetBladeBar(float frac) { g_blFrac = frac; }
+void Xr_SetBladeParry(bool on) { g_blParry = on; }
+// ---- Jauge d'epee sur le dos de la main droite : meme anneau que les PV / mana (main gauche). Moitie gauche = charge de l'attaque lourde, moitie droite = parade ----
+static Sc g_scSw; static XrCompositionLayerQuad g_swQ; static bool g_swReady = false;
+static float g_sPos[3] = { 0.025f, -0.06f, -0.08f }, g_sWidth = 0.08f, g_sRot[3] = { 160.f, -90.f, 0.f };
+void Xr_SetBladePos(float x, float y, float z, float rx, float ry, float rz, float widthCm) {
+  g_sPos[0] = x * 0.01f; g_sPos[1] = y * 0.01f; g_sPos[2] = z * 0.01f; if (widthCm > 1.f) g_sWidth = widthCm * 0.01f; g_sRot[0] = rx; g_sRot[1] = ry; g_sRot[2] = rz; }
+static void SetRingPalette(int mode) {   // 0 = PV / mana, 1 = charge (bleu), 2 = parade (acier)
+  static const BYTE PARRY[3] = { 175, 215, 240 }, PARRY_D[3] = { 38, 48, 62 };
+  if (mode == 1) { g_pL = g_pR = theme::MANA; g_pLd = g_pRd = theme::MANA_DARK;
+    const BYTE gl[3] = { 90, 180, 255 }, tl[3] = { 170, 235, 255 }; memcpy(g_gL, gl, 3); memcpy(g_gR, gl, 3); memcpy(g_tL, tl, 3); memcpy(g_tR, tl, 3); }
+  else if (mode == 2) { g_pL = theme::MANA; g_pLd = theme::MANA_DARK; g_pR = PARRY; g_pRd = PARRY_D;
+    const BYTE gl[3] = { 90, 180, 255 }, gr[3] = { 200, 235, 255 }, tl[3] = { 170, 235, 255 }, tr[3] = { 255, 255, 255 };
+    memcpy(g_gL, gl, 3); memcpy(g_gR, gr, 3); memcpy(g_tL, tl, 3); memcpy(g_tR, tr, 3); }
+  else { g_pL = theme::HP; g_pLd = theme::HP_DARK; g_pR = theme::MANA; g_pRd = theme::MANA_DARK;
+    const BYTE gl[3] = { 255, 60, 45 }, gr[3] = { 90, 180, 255 }, tl[3] = { 255, 150, 120 }, tr[3] = { 150, 220, 255 };
+    memcpy(g_gL, gl, 3); memcpy(g_gR, gr, 3); memcpy(g_tL, tl, 3); memcpy(g_tR, tr, 3); }
+}
+static uint32_t AddBladeBar(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  const bool charge = g_blFrac >= 0.f;
+  if (!g_blOn || (!charge && !g_blParry) || g_pointing || !g_gripSp[1]) { g_blShown = -1; return n; }
+  if (!g_scSw.h && !EnsureSc(g_scSw, WR_W, WR_H, "jauge epee")) return n;
+  static HDC dc = nullptr; static HBITMAP bmp = nullptr; static void* bits = nullptr; static UINT32* px = nullptr;
+  if (!dc) {
+    BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = WR_W; bi.bmiHeader.biHeight = -(LONG)WR_H;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    dc = CreateCompatibleDC(nullptr); bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); SelectObject(dc, bmp);
+    px = new UINT32[WR_W * WR_H];
+  }
+  const float fr = charge ? (g_blFrac > 1.f ? 1.f : g_blFrac) : 0.f; const bool ready = charge && g_blFrac >= 1.f;
+  const float pulse = 0.5f + 0.5f * sinf(GetTickCount() * 0.012f);
+  const float gLeft = ready ? 0.45f + 0.55f * pulse : 0.f, gRight = g_blParry ? 0.4f + 0.6f * pulse : 0.f;
+  static int last[4] = { -1, -1, -1, -1 };
+  int cur[4] = { (int)(fr * 48.f + 0.5f), g_blParry ? 1 : 0, (int)(gLeft * 12.f + 0.5f), (int)(gRight * 12.f + 0.5f) };
+  if (bits && px && memcmp(cur, last, sizeof cur)) {
+    memcpy(last, cur, sizeof cur);
+    SetRingPalette(2);
+    DrawRing(px, dc, (UINT32*)bits, fr, g_blParry ? 1.f : 0.f, "CHARGE", "PARADE", cur[2] / 12.f, cur[3] / 12.f);   // moitie gauche : charge, moitie droite : parade
+    SetRingPalette(0);
+    uint32_t idx = 0;
+    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scSw.h, nullptr, &idx))) {
+      XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
+      bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(g_scSw.h, &wi));
+      if (ok) ctx->UpdateSubresource(g_scSw.img[idx].texture, 0, nullptr, px, WR_W * 4, 0);
+      if (XR_SUCCEEDED(xrReleaseSwapchainImage(g_scSw.h, nullptr)) && ok) g_swReady = true;
+    }
+  }
+  if (!g_swReady) return n;
+  const float k = 3.14159265f / 360.f;
+  float qx[4] = { sinf(g_sRot[0] * k), 0, 0, cosf(g_sRot[0] * k) }, qy[4] = { 0, sinf(g_sRot[1] * k), 0, cosf(g_sRot[1] * k) },
+        qz[4] = { 0, 0, sinf(g_sRot[2] * k), cosf(g_sRot[2] * k) }, t1[4], q[4];
+  QMul(qy, qx, t1); QMul(qz, t1, q);
+  XrCompositionLayerQuad& L = g_swQ; L = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  L.space = g_gripSp[1]; L.eyeVisibility = XR_EYE_VISIBILITY_BOTH; L.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  L.subImage.swapchain = g_scSw.h; L.subImage.imageRect = { {0, 0}, {(int32_t)WR_W, (int32_t)WR_H} };
+  L.pose.orientation = { q[0], q[1], q[2], q[3] }; L.pose.position = { g_sPos[0], g_sPos[1], g_sPos[2] };
+  L.size = { g_sWidth, g_sWidth * (float)WR_H / (float)WR_W };
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&L;
+  return n;
+}
 // ---- Libelle "Grip" au-dessus de la main droite quand le jeu designe un objet utilisable (remplace le cadre du HUD du jeu) ----
 static const UINT TL_W = 256, TL_H = 96;
 static Sc g_scTgt; static XrCompositionLayerQuad g_tgtQ; static bool g_tgtFilled = false;
@@ -1094,6 +1338,7 @@ static void PollEvents() {
   for (;;) {
     XrEventDataBuffer ev{XR_TYPE_EVENT_DATA_BUFFER};
     if (xrPollEvent(g_inst, &ev) != XR_SUCCESS) break;
+    if (ev.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) { g_menuPlaced = false; g_hudFrozen = false; Log("OpenXR: recentrage (bouton Meta) -> fenetres replacees"); }
     if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
       auto* s = (XrEventDataSessionStateChanged*)&ev;
       Log("OpenXR: etat session -> %d", (int)s->state);
@@ -1174,7 +1419,7 @@ void Xr_FrameQuad(ID3D11DeviceContext* ctx, ID3D11Texture2D* src, UINT w, UINT h
   if (!BeginXrFrame(fs)) return;
   g_stereoTick = 0;
   XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  const XrCompositionLayerBaseHeader* layers[8];
+  const XrCompositionLayerBaseHeader* layers[32];
   uint32_t n = 0;
   g_aspect = (float)h / (float)w;
   if (fs.shouldRender && src && EnsureSc(g_scQuad, w, h, "quad") && CopyToSc(g_scQuad, ctx, src)) {
@@ -1185,8 +1430,9 @@ void Xr_FrameQuad(ID3D11DeviceContext* ctx, ID3D11Texture2D* src, UINT w, UINT h
       // ou quand le joueur s'est retourne (> 100 deg). Sinon il reste fixe dans la piece.
       float dx = g_headPos[0] - g_menuHead[0], dy = g_headPos[1] - g_menuHead[1], dz = g_headPos[2] - g_menuHead[2];
       float dyaw = fabsf(atan2f(sinf(headYaw - g_menuYaw), cosf(headYaw - g_menuYaw)));
-      if (!g_menuPlaced || dx*dx + dy*dy + dz*dz > 0.25f || dyaw > 1.745f) {
-        g_menuYaw = headYaw;
+      const bool fixedNow = WinFixedNow(); const float wantYaw = fixedNow ? 0.f : headYaw;
+      if (!g_menuPlaced || dx*dx + dy*dy + dz*dz > 0.25f || (!fixedNow && dyaw > 1.745f) || (fixedNow && g_menuYaw != 0.f)) {
+        g_menuYaw = wantYaw;
         g_menuPos[0] = g_headPos[0] - sinf(g_menuYaw) * g_menuDist;
         g_menuPos[1] = g_headPos[1];
         g_menuPos[2] = g_headPos[2] - cosf(g_menuYaw) * g_menuDist;
@@ -1202,6 +1448,10 @@ void Xr_FrameQuad(ID3D11DeviceContext* ctx, ID3D11Texture2D* src, UINT w, UINT h
     n = AddMenuEmblem(ctx, layers, n);
     n = AddPointerLayers(ctx, layers, n);
     n = AddCalibLayer(ctx, layers, n);
+    n = AddVignette(ctx, layers, n);
+    n = AddFps(ctx, layers, n);
+    n = AddBowGauge(ctx, layers, n);
+    n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "quad", g_frameNo);
 }
@@ -1218,7 +1468,7 @@ bool Xr_FrameStereo(ID3D11DeviceContext* ctx, ID3D11Texture2D* const tex[2], con
   XrCompositionLayerProjection proj{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
   XrCompositionLayerProjectionView pv[2]{};
   XrCompositionLayerQuad hudQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  const XrCompositionLayerBaseHeader* layers[12];
+  const XrCompositionLayerBaseHeader* layers[32];
   uint32_t n = 0;
   g_aspect = (float)h / (float)w;
   bool ok = fs.shouldRender;
@@ -1272,6 +1522,10 @@ bool Xr_FrameStereo(ID3D11DeviceContext* ctx, ID3D11Texture2D* const tex[2], con
     n = AddTargetLabel(ctx, layers, n);
     n = AddWheelLayer(ctx, layers, n);
     n = AddCalibLayer(ctx, layers, n);
+    n = AddVignette(ctx, layers, n);
+    n = AddFps(ctx, layers, n);
+    n = AddBowGauge(ctx, layers, n);
+    n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "stereo", g_stereoNo);
   return true;

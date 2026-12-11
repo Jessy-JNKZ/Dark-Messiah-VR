@@ -650,7 +650,7 @@ struct ModelArms { void* hdr = nullptr; ArmDef arm[2]; bool first = false; };   
 static ModelArms g_models[6]; static int g_nModels = 0;
 static int g_curModel = 0;
 static bool g_hideSpine = false;   // DESACTIVE : reduire SK_Spine_* supprimait le haut du corps du joueur (le torse, visible avant)
-static bool g_resetClav = true;
+static bool g_resetClav = true, g_dbgNoDetilt = true;   // F12 / F8 : bascules de diagnostic
 static float g_modelScale = 1.f;   // reglage VR : echelle du modele 3D du personnage (hors bras)
 void View_SetModelScale(float s) { g_modelScale = fminf(fmaxf(s, 0.5f), 1.5f); }
 static bool g_freezeTorso = false;   // DESACTIVE : le gel de pose etirait le corps quand la tete tourne (haut fige, bas anime)
@@ -659,6 +659,8 @@ static bool g_hideFirstSleeves = false;   // masque les manches du modele first 
 static bool g_curFirst = true;   // le modele courant est celui sans arme (first_)
 static float g_shBackWpnCm = 0.f; // recul supplementaire des epaules avec une arme (cm)
 void View_SetShoulderBackWeapon(float cm) { g_shBackWpnCm = cm; }
+static bool g_hideWpnArms = false;
+void View_SetHideWeaponArms(bool on) { g_hideWpnArms = on; }
 static bool Descends(const int* parent, int j, int root) { for (int n = 0; j >= 0 && n < 128; ++n) { if (j == root) return true; j = parent[j]; } return false; }
 static void BuildArms(char* sh, ArmDef* armOut) {
   int nb = *(int*)(sh + 0x9C), bi = *(int*)(sh + 0xA0);
@@ -950,6 +952,8 @@ void View_SetBowPos(float x, float y, float z) { g_bowPos[0] = x * 0.3937f; g_bo
 static V3f BowGrip(const float* B) { return { B[3] + B[0]*g_bowPos[0] + B[1]*g_bowPos[1] + B[2]*g_bowPos[2], B[7] + B[4]*g_bowPos[0] + B[5]*g_bowPos[1] + B[6]*g_bowPos[2], B[11] + B[8]*g_bowPos[0] + B[9]*g_bowPos[1] + B[10]*g_bowPos[2] }; }
 static float g_swordRot[3] = {};   // rotation de l'arme de melee dans la main (degres)
 void View_SetSwordRot(float x, float y, float z) { g_swordRot[0] = x; g_swordRot[1] = y; g_swordRot[2] = z; }
+static float g_swordPos[3] = {};   // decalage de l arme de melee dans la main (unites Source, repere de l arme)
+void View_SetSwordPos(float x, float y, float z) { g_swordPos[0] = x * 0.3937f; g_swordPos[1] = y * 0.3937f; g_swordPos[2] = z * 0.3937f; }
 static float g_bowRot[2][3] = {};   // [0 = arc en main, 1 = corde tiree][X, Y, Z] (degres, repere de l'arc)
 void View_SetBowRot(int drawn, float x, float y, float z) { float* r = g_bowRot[drawn & 1]; r[0] = x; r[1] = y; r[2] = z; }
 // Tourne tout l'arc de (X, Y, Z) degres dans son propre repere (os 0), autour du pivot.
@@ -1130,6 +1134,10 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow)
     memcpy(m, nm, sizeof nm);
   }
   if (!isBow && !isArrow) BowLocalRot(data, nb, g_swordRot, BonePos(data, 0));   // rotation reglable de l'arme autour de son origine (la poignee), dans son repere
+  if (!isBow && !isArrow && (g_swordPos[0] != 0.f || g_swordPos[1] != 0.f || g_swordPos[2] != 0.f)) {   // decalage reglable de l arme (repere de l arme)
+    const float* B = data; float t[3] = { B[0]*g_swordPos[0] + B[1]*g_swordPos[1] + B[2]*g_swordPos[2], B[4]*g_swordPos[0] + B[5]*g_swordPos[1] + B[6]*g_swordPos[2], B[8]*g_swordPos[0] + B[9]*g_swordPos[1] + B[10]*g_swordPos[2] };
+    for (int b = 0; b < nb; ++b) { float* m = data + b*12; m[3] += t[0]; m[7] += t[1]; m[11] += t[2]; }
+  }
   if (!isBow && !isArrow) {   // DIAG epee : axes de l'arme dans le repere de la manette (constants si l'arme suit la manette)
     static DWORD nextD = 0; DWORD nw = GetTickCount();
     float o[3]; M3 Mh;
@@ -1295,6 +1303,64 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow)
     const bool nocked = GetTickCount() - g_nockTick < 150;
     for (int b = 0; b < nb; ++b) { if (nocked && nb > 21 && (b == 11 || b == 21)) continue; float* m = data + b*12; m[3] += t[0]; m[7] += t[1]; m[11] += t[2]; }
   }
+  if (isBow && nb > 20 && g_bowRestOk && nb == g_bowRestN) {   // repere reel de l'arc (apres tous les ajustements) pour la jauge : exprime dans le repere de la manette gauche
+    float oL[3]; M3 mL;
+    if (HandPose(0, oL, mL)) {
+      const float* M0 = data; const float* t1 = g_bowRest + 10*12; const float* t2 = g_bowRest + 20*12;
+      float ul[3] = { t1[3]-t2[3], t1[7]-t2[7], t1[11]-t2[11] };
+      V3f u = Vn({ M0[0]*ul[0] + M0[1]*ul[1] + M0[2]*ul[2], M0[4]*ul[0] + M0[5]*ul[1] + M0[6]*ul[2], M0[8]*ul[0] + M0[9]*ul[1] + M0[10]*ul[2] });
+      if (u.z < 0.f) u = Vm(u, -1.f);                                   // branche haute = vers le haut du monde
+      V3f f = (GetTickCount() - g_aimTick < 150) ? V3f{ g_aimAxis[0], g_aimAxis[1], g_aimAxis[2] } : Vn({ mL.m[0][0], mL.m[1][0], mL.m[2][0] });
+      V3f nf = Vm(f, -1.f), Z = Vn(Vs(nf, Vm(u, Vd(nf, u))));        // normale de la jauge : vers le joueur, perpendiculaire a la branche
+      if (Vl(u) > 0.5f && Vl(Z) > 0.5f) {
+        V3f X = { u.y*Z.z - u.z*Z.y, u.z*Z.x - u.x*Z.z, u.x*Z.y - u.y*Z.x };   // X = Y x Z
+        M3 Mt = Transpose(mL), Ct = Transpose(C);
+        auto lv = [&](V3f w) { float t[3] = { Mt.m[0][0]*w.x + Mt.m[0][1]*w.y + Mt.m[0][2]*w.z, Mt.m[1][0]*w.x + Mt.m[1][1]*w.y + Mt.m[1][2]*w.z, Mt.m[2][0]*w.x + Mt.m[2][1]*w.y + Mt.m[2][2]*w.z };
+                               return V3f{ Ct.m[0][0]*t[0] + Ct.m[0][1]*t[1] + Ct.m[0][2]*t[2], Ct.m[1][0]*t[0] + Ct.m[1][1]*t[1] + Ct.m[1][2]*t[2], Ct.m[2][0]*t[0] + Ct.m[2][1]*t[1] + Ct.m[2][2]*t[2] }; };
+        V3f pv = BowGrip(data), d = Vs(pv, { oL[0], oL[1], oL[2] });
+        V3f p = Vm(lv(d), 1.f / g_unitsPerMeter), a = lv(X), b = lv(u), c = lv(Z);   // colonnes X, Y, Z de la jauge dans le repere manette (OpenXR)
+        float tr = a.x + b.y + c.z, q[4];
+        if (tr > 0.f) { float s = sqrtf(tr + 1.f) * 2.f; q[3] = 0.25f * s; q[0] = (b.z - c.y) / s; q[1] = (c.x - a.z) / s; q[2] = (a.y - b.x) / s; }
+        else if (a.x > b.y && a.x > c.z) { float s = sqrtf(1.f + a.x - b.y - c.z) * 2.f; q[3] = (b.z - c.y) / s; q[0] = 0.25f * s; q[1] = (b.x + a.y) / s; q[2] = (c.x + a.z) / s; }
+        else if (b.y > c.z) { float s = sqrtf(1.f + b.y - a.x - c.z) * 2.f; q[3] = (c.x - a.z) / s; q[0] = (b.x + a.y) / s; q[1] = 0.25f * s; q[2] = (c.y + b.z) / s; }
+        else { float s = sqrtf(1.f + c.z - a.x - b.y) * 2.f; q[3] = (a.y - b.x) / s; q[0] = (c.x + a.z) / s; q[1] = (c.y + b.z) / s; q[2] = 0.25f * s; }
+        { static DWORD lg = 0; static int nlg = 0; DWORD nw = GetTickCount(); if (nw - lg > 1500 && nlg < 60) { lg = nw; ++nlg; Log("View: repere arc (local manette) pos %.3f %.3f %.3f | X %.2f %.2f %.2f | Y(branche) %.2f %.2f %.2f | Z %.2f %.2f %.2f", p.x, p.y, p.z, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); } }
+        VrInput vi2; if (Xr_GetInput(&vi2) && vi2.poseValid[0]) { float pp[3] = { p.x, p.y, p.z }; Xr_SetBowFrame(pp, q, vi2.pos[0], vi2.quat[0]); }
+      }
+    }
+  }
+  if (!isBow && !isArrow && best >= 0) {   // repere reel de l'epee (axes du modele deduits de sa boite englobante) pour les barres de charge / parade sur la lame
+    float ex[2][3]; bool okh = !IsBadReadPtr(sh + 104, 24);
+    if (okh) { memcpy(ex[0], sh + 104, 12); memcpy(ex[1], sh + 116, 12); }
+    float oH[3]; M3 mH;
+    if (okh && HandPose(best, oH, mH)) {
+      float ext[3]; for (int i = 0; i < 3; ++i) ext[i] = ex[1][i] - ex[0][i];
+      int iB = 0, iT = 0; for (int i = 1; i < 3; ++i) { if (ext[i] > ext[iB]) iB = i; if (ext[i] < ext[iT]) iT = i; }
+      if (iB != iT && ext[iB] > 3.f * ext[iT]) {   // une lame : bien plus longue qu'epaisse
+        const float sB = fabsf(ex[1][iB]) >= fabsf(ex[0][iB]) ? 1.f : -1.f;   // la pointe est du cote le plus eloigne de l'origine (la poignee)
+        const float* M0 = data;
+        // la boite englobante est dans l espace du modele (pose de reference) : on passe dans le repere de l os 0 par sa matrice poseToBone, puis dans le monde par sa matrice courante
+        const char* b0 = sh + *(int*)(sh + 0xA0); const float* pb = IsBadReadPtr(b0 + 96, 48) ? nullptr : (const float*)(b0 + 96);
+        auto wv = [&](int ax, float sg) { float a[3] = { 0, 0, 0 }; a[ax] = sg;
+          float l[3] = { a[0], a[1], a[2] }; if (pb) { l[0] = pb[0]*a[0] + pb[1]*a[1] + pb[2]*a[2]; l[1] = pb[4]*a[0] + pb[5]*a[1] + pb[6]*a[2]; l[2] = pb[8]*a[0] + pb[9]*a[1] + pb[10]*a[2]; }
+          return Vn({ M0[0]*l[0] + M0[1]*l[1] + M0[2]*l[2], M0[4]*l[0] + M0[5]*l[1] + M0[6]*l[2], M0[8]*l[0] + M0[9]*l[1] + M0[10]*l[2] }); };
+        V3f Y = wv(iB, sB), Zv = wv(iT, 1.f);
+        V3f X = Vn({ Y.y*Zv.z - Y.z*Zv.y, Y.z*Zv.x - Y.x*Zv.z, Y.x*Zv.y - Y.y*Zv.x });   // X = Y x Z
+        V3f Z = { X.y*Y.z - X.z*Y.y, X.z*Y.x - X.x*Y.z, X.x*Y.y - X.y*Y.x };               // Z = X x Y (repere orthonorme)
+        M3 Mt = Transpose(mH), Ct = Transpose(C);
+        auto lv = [&](V3f w) { float t[3] = { Mt.m[0][0]*w.x + Mt.m[0][1]*w.y + Mt.m[0][2]*w.z, Mt.m[1][0]*w.x + Mt.m[1][1]*w.y + Mt.m[1][2]*w.z, Mt.m[2][0]*w.x + Mt.m[2][1]*w.y + Mt.m[2][2]*w.z };
+                               return V3f{ Ct.m[0][0]*t[0] + Ct.m[0][1]*t[1] + Ct.m[0][2]*t[2], Ct.m[1][0]*t[0] + Ct.m[1][1]*t[1] + Ct.m[1][2]*t[2], Ct.m[2][0]*t[0] + Ct.m[2][1]*t[1] + Ct.m[2][2]*t[2] }; };
+        V3f p = Vm(lv(Vs({ M0[3], M0[7], M0[11] }, { oH[0], oH[1], oH[2] })), 1.f / g_unitsPerMeter), a = lv(X), b = lv(Y), c = lv(Z);
+        { static int nl = 0; static DWORD tl = 0; if (nl < 40 && GetTickCount() - tl > 1000) { tl = GetTickCount(); ++nl; Log("View: repere epee main %d - boite %.0f %.0f %.0f, lame axe %d (%+.0f), Y monde %.2f %.2f %.2f | lame en repere manette %.2f %.2f %.2f | face %.2f %.2f %.2f", best, ext[0], ext[1], ext[2], iB, sB, Y.x, Y.y, Y.z, b.x, b.y, b.z, c.x, c.y, c.z); } }
+        float tr = a.x + b.y + c.z, q[4];
+        if (tr > 0.f) { float s = sqrtf(tr + 1.f) * 2.f; q[3] = 0.25f * s; q[0] = (b.z - c.y) / s; q[1] = (c.x - a.z) / s; q[2] = (a.y - b.x) / s; }
+        else if (a.x > b.y && a.x > c.z) { float s = sqrtf(1.f + a.x - b.y - c.z) * 2.f; q[3] = (b.z - c.y) / s; q[0] = 0.25f * s; q[1] = (b.x + a.y) / s; q[2] = (c.x + a.z) / s; }
+        else if (b.y > c.z) { float s = sqrtf(1.f + b.y - a.x - c.z) * 2.f; q[3] = (c.x - a.z) / s; q[0] = (b.x + a.y) / s; q[1] = 0.25f * s; q[2] = (c.y + b.z) / s; }
+        else { float s = sqrtf(1.f + c.z - a.x - b.y) * 2.f; q[3] = (a.y - b.x) / s; q[0] = (c.x + a.z) / s; q[1] = (c.y + b.z) / s; q[2] = 0.25f * s; }
+        VrInput vi3; if (Xr_GetInput(&vi3) && vi3.poseValid[best]) { float pp[3] = { p.x, p.y, p.z }; Xr_SetBladeFrame(pp, q, vi3.pos[best], vi3.quat[best]); }
+      }
+    }
+  }
   if (!mm && nMemo < 16) { mm = &memo[nMemo++]; mm->ent = ent; }
   if (mm) { mm->hand = best; memcpy(mm->bones, data, bytes); }
   if (out && cache && cache != out) memcpy(cache, out, bytes);
@@ -1349,7 +1415,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   M3 G = AngleMatrix(va[0], va[1], va[2]);
   float pr = g_handPitch * kDeg2Rad, cs = cosf(pr), sn = sinf(pr);
   M3 rp = {{{cs, 0, sn}, {0, 1, 0}, {-sn, 0, cs}}};
-  bool did = false;
+  bool did = false, hiddenFirst = false;
   if (g_models[idx].first && nb <= 128) {   // arc : pendant le tirage, tout le modele des bras garde sa pose de repos (epaules, corps)
     static float rest[128 * 12]; static int restN = 0;
     DWORD now = GetTickCount();
@@ -1422,7 +1488,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
       M3 Gy = AngleMatrix(0.f, va[1], 0.f), Rz = {{{cosf(g_torsoTurn), -sinf(g_torsoTurn), 0.f}, {sinf(g_torsoTurn), cosf(g_torsoTurn), 0.f}, {0.f, 0.f, 1.f}}}, Rb = Mul(Rz, Mul(Gy, Transpose(G)));
       bool arm[128] = {};
       for (int a = 0; a < 2; ++a) for (int k = 0; k < g_arm[a].nSh; ++k) arm[g_arm[a].subSh[k]] = true;
-      for (int i = 0; i < nb; ++i) { if (arm[i]) continue;
+      for (int i = 0; i < nb; ++i) { if (arm[i] || (g_dbgNoDetilt && g_models[idx].first)) continue;
         for (float* b : { data, orig }) {
           float* m = b + i*12; float R3[9], P[3] = { m[3] - g_lastBase[0], m[7] - g_lastBase[1], m[11] - g_lastBase[2] };
           for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) R3[r*3+c] = Rb.m[r][0]*m[0*4+c] + Rb.m[r][1]*m[1*4+c] + Rb.m[r][2]*m[2*4+c];
@@ -1573,7 +1639,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
     }
     did = true;
   }
-  { static bool k8 = false; bool d8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0; if (d8 && !k8) { g_hideSpine = !g_hideSpine; Log("DIAG F8: os SK_Spine_* %s", g_hideSpine ? "reduits (manches masquees, torse masque)" : "normaux (torse et manches visibles)"); } k8 = d8; }
+  { static bool k8 = false; bool d8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0; if (d8 && !k8) { g_dbgNoDetilt = !g_dbgNoDetilt; Log("DIAG F8: redressement du corps sur le modele first (arme) %s", g_dbgNoDetilt ? "desactive (defaut)" : "ACTIF"); } k8 = d8; }
   {   // le pan evase des manches est lie aux os SK_Spine_* (trouves par diagnostic) : echelle 0 pour chaque modele de bras (56 os : index 0 ; 73 os : index 1 a 4)
     static char* cSh[8] = {}; static int cIdx[8][6], cN[8]; static int nc = 0; int ci = -1;
     for (int q = 0; q < nc; ++q) if (cSh[q] == sh) ci = q;
@@ -1596,9 +1662,13 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   }
   if (did && g_models[idx].first) { memcpy(g_snapP, data, bytes); g_snapArms = g_models[idx].arm; g_snapOk = true; }
   {   // F9 : bascule le masquage des manches du modele "first" (56 os, dessine par-dessus le corps avec une arme) ; les mains et l'arme restent
-    { static bool k10 = false; bool d10 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0; if (d10 && !k10) { g_dbgSkipSig = g_dbgSkipSig + 1 >= g_nVmSig ? -1 : g_dbgSkipSig + 1;
-        if (g_dbgSkipSig >= 0) Log("DIAG F11: forme masquee #%d (%u sommets, %u triangles) sur %d", g_dbgSkipSig, g_vmSig[g_dbgSkipSig][0], g_vmSig[g_dbgSkipSig][1], g_nVmSig); else Log("DIAG F11: aucune forme masquee"); } k10 = d10; }
-    static bool k9 = false; bool d9 = (GetAsyncKeyState(VK_F12) & 0x8000) != 0; if (d9 && !k9) { g_hideFirstSleeves = !g_hideFirstSleeves; Log("DIAG F12: manches du modele first %s", g_hideFirstSleeves ? "masquees" : "visibles"); } k9 = d9;
+    static bool s_dbg = false;   // F11 : bascule (diagnostic) l affichage des bras du viewmodel ; par defaut ils sont masques (reglage)
+    { static bool k10 = false; bool d10 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0; if (d10 && !k10) { s_dbg = !s_dbg; Log("DIAG F11: bras du viewmodel %s", (g_hideWpnArms != s_dbg) ? "masques" : "visibles"); } k10 = d10; }
+    if (did && (g_hideWpnArms != s_dbg) && g_models[idx].first && nb <= 128) {
+      if (cache && cache != data) memcpy(cache, data, bytes);   // le cache reste intact (l arme s y accroche)
+      for (int b = 0; b < nb; ++b) { float* m = data + b * 12; m[11] -= 30000.f; }
+      hiddenFirst = true;
+    }
     if (did && g_hideFirstSleeves && g_models[idx].first && nb <= 128) {
       const int bi2 = *(int*)(sh + 0xA0);
       for (int a = 0; a < 2; ++a) { const ArmDef& Ah = g_arm[a]; if (Ah.sh < 0 || Ah.wr < 0) continue;
@@ -1608,7 +1678,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   }
   if (did) {
     memcpy(g_lastProc[idx], data, bytes);
-    if (cache && cache != data) memcpy(cache, data, bytes);
+    if (cache && cache != data && !hiddenFirst) memcpy(cache, data, bytes);
     static bool logged = false; if (!logged) { logged = true; Log("View: os traites (tampon=%s cache=%s)", out ? "oui" : "non", cache ? "oui" : "non"); }
   }
   return r;
@@ -1658,26 +1728,153 @@ void View_Configure(bool stereo, float hfovDeg, int fovModel, float upm) {
 void View_SetUserEye(float m) { g_userEyeM = m; UpdateUpm(); }
 void View_SetBackbuffer(UINT w, UINT h) { g_bbW = w; g_bbH = h; }
 
+static void SrvWeaponSample();
 bool View_ConsumeFrame(StereoEye* out, int* eye) {
+  SrvWeaponSample();
   bool st = g_viewCalls > 0 && g_curStereo && g_enabled;
   if (st) { *out = g_cur; *eye = g_eye; g_eye ^= 1; }
   g_viewCalls = 0; g_curStereo = false;
   return st;
 }
 
+// Identification d'objets du serveur par RTTI (nom de classe lu via la vtable) : sur et borne, contrairement a un parcours de pointeurs.
+static bool RttiName(const void* p, char* out, int n) {
+  out[0] = 0;
+  if ((uintptr_t)p < 0x10000 || (uintptr_t)p > 0x7FFE0000u || ((uintptr_t)p & 3)) return false;
+  __try {
+    void** vt = *(void***)p;
+    HMODULE sv = GetModuleHandleW(L"server.dll"); if (!sv) return false;
+    auto* nt = (IMAGE_NT_HEADERS32*)((BYTE*)sv + ((IMAGE_DOS_HEADER*)sv)->e_lfanew);
+    if ((BYTE*)vt < (BYTE*)sv || (BYTE*)vt >= (BYTE*)sv + nt->OptionalHeader.SizeOfImage) return false;
+    BYTE* col = (BYTE*)vt[-1];
+    if ((BYTE*)col < (BYTE*)sv || (BYTE*)col >= (BYTE*)sv + nt->OptionalHeader.SizeOfImage) return false;
+    BYTE* td = *(BYTE**)(col + 12);
+    if ((BYTE*)td < (BYTE*)sv || (BYTE*)td >= (BYTE*)sv + nt->OptionalHeader.SizeOfImage) return false;
+    const char* s = (const char*)(td + 8);
+    if (s[0] != '.' || s[1] != '?') return false;
+    int i = 0; for (; i < n - 1 && s[i] >= 32 && s[i] < 127; ++i) out[i] = s[i]; out[i] = 0; return i > 4;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static void FindOwners(void* arrow, void* stackTop, void* retAddr) {
+  char nm[96]; int found = 0;
+  HMODULE sv = GetModuleHandleW(L"server.dll");
+  Log("View: owners - retour du lancement = server.dll+0x%X", (unsigned)((BYTE*)retAddr - (BYTE*)sv));
+  if (RttiName(arrow, nm, sizeof nm)) Log("View: owners - fleche = %s", nm);
+  for (int o = 0; o < 0x2200 && found < 40; o += 4) {   // champs de la fleche
+    void* v = nullptr; __try { v = *(void**)((char*)arrow + o); } __except (EXCEPTION_EXECUTE_HANDLER) { break; }
+    if (v != arrow && RttiName(v, nm, sizeof nm)) { Log("View: owners - fleche+0x%X -> %p %s", o, v, nm); ++found; }
+  }
+  for (int o = 0; o < 0x1000 && found < 80; o += 4) {   // pile appelante
+    void* v = nullptr; __try { v = *(void**)((char*)stackTop + o); } __except (EXCEPTION_EXECUTE_HANDLER) { break; }
+    if (v != arrow && RttiName(v, nm, sizeof nm)) { Log("View: owners - pile+0x%X -> %p %s", o, v, nm); ++found; }
+  }
+}
+// ---- Arme et viewmodel cote serveur : retrouves par RTTI, puis suivis pendant la charge de l'arc (diagnostic du delai de tir) ----
+static bool ReadableRegion(const MEMORY_BASIC_INFORMATION& m) {
+  if (m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
+  return (m.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY)) != 0;
+}
+static int ScanDwords(uintptr_t lo, uintptr_t hi, DWORD val, DWORD* out, int maxOut, bool heapOnly) {
+  int n = 0; MEMORY_BASIC_INFORMATION mbi; uintptr_t p = lo;
+  while (p < hi && VirtualQuery((void*)p, &mbi, sizeof mbi) == sizeof mbi) {
+    uintptr_t b = (uintptr_t)mbi.BaseAddress, e = b + mbi.RegionSize; if (e <= p) break;
+    bool ok = ReadableRegion(mbi) && (!heapOnly || (mbi.Protect == PAGE_READWRITE && mbi.Type == MEM_PRIVATE && mbi.RegionSize < (64u << 20)));
+    if (ok) {
+      uintptr_t s = b < lo ? lo : b, t = e > hi ? hi : e;
+      __try { for (DWORD* q = (DWORD*)((s + 3) & ~3u); (uintptr_t)(q + 1) <= t; ++q) if (*q == val && n < maxOut) out[n++] = (DWORD)(uintptr_t)q; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    p = e;
+  }
+  return n;
+}
+static void* g_srvCand[4] = {}; static int g_srvNC = 0;
+static void* FindObjectByRtti(const char* typeName) {
+  HMODULE sv = GetModuleHandleW(L"server.dll"); if (!sv) return nullptr;
+  auto* nt = (IMAGE_NT_HEADERS32*)((BYTE*)sv + ((IMAGE_DOS_HEADER*)sv)->e_lfanew);
+  uintptr_t lo = (uintptr_t)sv, hi = lo + nt->OptionalHeader.SizeOfImage; size_t L = strlen(typeName);
+  uintptr_t td = 0;
+  { MEMORY_BASIC_INFORMATION mbi; uintptr_t p = lo;
+    while (!td && p < hi && VirtualQuery((void*)p, &mbi, sizeof mbi) == sizeof mbi) {
+      uintptr_t b = (uintptr_t)mbi.BaseAddress, e = b + mbi.RegionSize; if (e <= p) break;
+      if (ReadableRegion(mbi)) { uintptr_t s = b < lo ? lo : b, t = e > hi ? hi : e;
+        __try { for (uintptr_t a = s; a + L < t; ++a) if (*(char*)a == typeName[0] && memcmp((void*)a, typeName, L + 1) == 0) { td = a - 8; break; } } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+      p = e; } }
+  if (!td) { Log("View: serveur - type %s introuvable", typeName); return nullptr; }
+  DWORD colsAt[8]; int nc = ScanDwords(lo, hi, (DWORD)td, colsAt, 8, false); DWORD vt = 0;
+  for (int i = 0; i < nc && !vt; ++i) {
+    DWORD col = colsAt[i] - 12; DWORD vtAt[4];
+    __try { if (*(DWORD*)col != 0) continue; } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+    if (ScanDwords(lo, hi, col, vtAt, 4, false) > 0) vt = vtAt[0] + 4;
+  }
+  if (!vt) { Log("View: serveur - vtable de %s introuvable", typeName); return nullptr; }
+  DWORD objs[8]; int no = ScanDwords(0x10000, 0x7FFE0000u, vt, objs, 8, true);
+  Log("View: serveur - %s : vtable %p, %d objet(s)", typeName, (void*)vt, no);
+  for (int i = 0; i < no; ++i) Log("View: serveur -   objet %p", (void*)objs[i]);
+  g_srvNC = 0; for (int i = 0; i < no; ++i) if (objs[i] > 0x2000000 && g_srvNC < 4) g_srvCand[g_srvNC++] = (void*)objs[i];   // les objets bas (donnees statiques) ne sont pas des entites
+  return g_srvNC > 0 ? g_srvCand[0] : nullptr;
+}
+static void* g_srvWeapon = nullptr; static void* g_srvViewModel = nullptr; static bool g_srvTried = false;
+static bool g_srvDiag = false;   // ini [Bow] SrvDiag=1 : diagnostic du serveur (recherche arme/viewmodel + suivi pendant la charge)
+void View_SetSrvDiag(bool on) { g_srvDiag = on; g_srvTried = !on; }
+static void SrvFind(void* viewModelFromStack) {
+  if (g_srvTried) return; g_srvTried = true; g_srvViewModel = viewModelFromStack;
+  const char* names[] = { ".?AVCWeaponArxCrossBow@@", ".?AVCWeaponArxBow@@", ".?AVCArxCrossBow@@" };
+  for (const char* n : names) { g_srvWeapon = FindObjectByRtti(n); if (g_srvWeapon) break; }
+  Log("View: serveur - arme %p, viewmodel %p", g_srvWeapon, g_srvViewModel);
+}
+static void SrvWeaponSample() {
+  if (!g_srvWeapon) return;
+  static const int N = 0x600; static bool prev = false, active = false, printed = false; static DWORD t0 = 0;
+  static DWORD last[3][N], first[3][N], tFirst[3][N]; static unsigned short cnt[3][N]; static int presses = 0;
+  void* obj[3] = { g_srvCand[0], g_srvNC > 1 ? g_srvCand[1] : nullptr, g_srvViewModel };
+  const bool trig = Input_BowTrigger(); const DWORD now = GetTickCount();
+  if (trig && !prev && presses < 4) {
+    ++presses; active = true; printed = false; t0 = now; memset(cnt, 0, sizeof cnt);
+    for (int k = 0; k < 3; ++k) { if (!obj[k]) continue; __try { memcpy(last[k], obj[k], sizeof last[k]); memcpy(first[k], obj[k], sizeof first[k]); } __except (EXCEPTION_EXECUTE_HANDLER) { active = false; } }
+    Log("View: serveur - appui #%d", presses);
+  }
+  if (!trig && prev && active) Log("View: serveur - relachement a +%lums", now - t0);
+  prev = trig;
+  if (!active) return;
+  for (int k = 0; k < 3; ++k) {
+    if (!obj[k]) continue; DWORD cur[N];
+    __try { memcpy(cur, obj[k], sizeof cur); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+    for (int i = 0; i < N; ++i) if (cur[i] != last[k][i]) { if (!cnt[k][i]) tFirst[k][i] = now - t0; if (cnt[k][i] < 60000) ++cnt[k][i]; last[k][i] = cur[k ? i : i]; }
+  }
+  if (!printed && now - t0 > 4500) {
+    printed = true; active = false;
+    for (int k = 0; k < 3; ++k) { int n = 0; if (!obj[k]) continue; Log("View: serveur - resume %s", k == 0 ? "arme A" : (k == 1 ? "arme B" : "viewmodel"));
+      for (int i = 0; i < N && n < 100; ++i) if (cnt[k][i] >= 1 && cnt[k][i] <= 12) {
+        float ff, fl; memcpy(&ff, &first[k][i], 4); memcpy(&fl, &last[k][i], 4);
+        Log("View: serveur - %s +0x%04X x%u des +%lums : %d -> %d (float %.3f -> %.3f)", k == 0 ? "A" : (k == 1 ? "B" : "vm"), i * 4, (unsigned)cnt[k][i], tFirst[k][i], (int)first[k][i], (int)last[k][i], ff, fl); ++n; }
+      int m = 0; for (int i = 0; i < N && m < 70; ++i) if (cnt[k][i] > 12) { float ff, fl; memcpy(&ff, &first[k][i], 4); memcpy(&fl, &last[k][i], 4); if (fabsf(ff) < 1e5f && fabsf(fl) < 1e5f) { Log("View: serveur - %s FREQ +0x%04X x%u : float %.4f -> %.4f", k == 0 ? "A" : (k == 1 ? "B" : "vm"), i * 4, (unsigned)cnt[k][i], ff, fl); ++m; } } }
+  }
+}
 // Tir : la fleche reelle (serveur) est creee a la position d'origine du jeu ; au lancement on la deplace sur la fleche VR encochee.
 typedef void (__fastcall *PFN_ArrowLaunch)(void* self, void* edx);
 typedef void (__thiscall *PFN_SetAbsOrigin)(void* self, const float* v);
 static PFN_ArrowLaunch g_origLaunch = nullptr;
+static float g_arrowOff[3] = {0, 0, 0};   // decalage du point de depart de la fleche (unites Source), ini [Bow] ArrowOffX/Y/Z en cm
+static int g_arrowMove = 0;   // ini [Bow] ArrowMove : 1 = SetAbsOrigin avant lancement (desactive : envoyait la fleche en haut a gauche), 2 = ecriture directe apres lancement (essai)
+void View_SetArrowMove(int mode) { g_arrowMove = mode; }
+void View_SetArrowOffset(float x, float y, float z) { g_arrowOff[0] = x * 0.3937f; g_arrowOff[1] = y * 0.3937f; g_arrowOff[2] = z * 0.3937f; }
 static void __fastcall Hook_ArrowLaunch(void* self, void* edx) {
+  if (g_srvDiag) { static int od = 0; if (od++ < 2) { int marker = 0; FindOwners(self, &marker, _ReturnAddress()); } }
+  if (!g_srvTried) { void* vm = nullptr; int mk = 0; char nm[96]; for (int o = 0; o < 0x1000 && !vm; o += 4) { void* v = nullptr; __try { v = *(void**)((char*)&mk + o); } __except (EXCEPTION_EXECUTE_HANDLER) { break; } if (RttiName(v, nm, sizeof nm) && strstr(nm, "CBaseViewModel")) vm = v; } SrvFind(vm); }
   if (g_nockOk && g_enabled && GetTickCount() - g_nockTick < 500) {
-    float* cur = (float*)((char*)self + 0x744);   // origine absolue de la fleche (serveur)
+    float* cur = (float*)((char*)self + 0x6C4);   // origine absolue de la fleche (serveur)
     float dx = g_nockPos[0]-cur[0], dy = g_nockPos[1]-cur[1], dz = g_nockPos[2]-cur[2];
     float d = sqrtf(dx*dx + dy*dy + dz*dz);
     static int n = 0; if (n++ < 6) Log("View: tir - fleche du jeu (%.0f %.0f %.0f) -> fleche VR (%.0f %.0f %.0f), ecart %.1f", cur[0], cur[1], cur[2], g_nockPos[0], g_nockPos[1], g_nockPos[2], d);
-    if (d < 200.f) ((PFN_SetAbsOrigin)((BYTE*)GetModuleHandleW(L"server.dll") + 0x3C5B40 - 0x0))(self, g_nockPos);
+    if (g_arrowMove == 1 && d < 200.f) { float np[3] = { g_nockPos[0] + g_arrowOff[0], g_nockPos[1] + g_arrowOff[1], g_nockPos[2] + g_arrowOff[2] }; ((PFN_SetAbsOrigin)((BYTE*)GetModuleHandleW(L"server.dll") + 0x3C5B40 - 0x0))(self, np); }
+  }
+  if (g_arrowMove == 3 && g_nockOk && g_enabled && GetTickCount() - g_nockTick < 500) {   // ecriture directe AVANT le lancement aussi (le sillage bleu part alors de la fleche VR)
+    __try { float np[3] = { g_nockPos[0] + g_arrowOff[0], g_nockPos[1] + g_arrowOff[1], g_nockPos[2] + g_arrowOff[2] }; memcpy((char*)self + 0x6C4, np, 12); memcpy((char*)self + 0x750, np, 12); } __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
   g_origLaunch(self, edx);
+  if ((g_arrowMove == 2 || g_arrowMove == 3) && g_nockOk && g_enabled && GetTickCount() - g_nockTick < 500) {
+    __try { float np[3] = { g_nockPos[0] + g_arrowOff[0], g_nockPos[1] + g_arrowOff[1], g_nockPos[2] + g_arrowOff[2] }; float* a = (float*)((char*)self + 0x6C4); float* b = (float*)((char*)self + 0x750); memcpy(a, np, 12); memcpy(b, np, 12); Log("View: tir - fleche deplacee (ecriture directe) -> (%.0f %.0f %.0f)", np[0], np[1], np[2]); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
 }
 static void InstallServerHook() {
   static bool done = false; if (done) return;

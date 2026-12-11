@@ -10,6 +10,10 @@ void Cfg_FitGameRes(bool on, int height, float halfH, float halfV);   // rendu a
 void Input_AddYaw(float deg);
 void Input_SetYaw(float deg);   // lacet absolu du joueur (degres)
 void Input_SetSnapDeg(float deg);
+void Input_SetTurn(bool smooth, float degPerSec);   // rotation fluide au lieu des crans
+void Input_SetInvertPitch(bool inv);                   // inverse le tangage envoye au jeu (cordes/echelles)
+void Input_SetArrowPitch(float deg);                  // inclinaison ajoutee a la visee a l arc (+ = vers le haut)
+bool Input_BowTrigger();                              // gachette droite enfoncee avec un arc en main
 void Input_SetRoomMove(int fwd, int left);   // deplacement demande par le suivi du corps (-1/0/1), applique si le stick gauche est au repos
 bool Input_RoomMoveActive();                  // vrai si ces touches sont (ou viennent d'etre) appliquees
 // Epee : coup declenche par un geste rapide de la main droite (vitesse en m/s, relative a la tete).
@@ -18,6 +22,7 @@ void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTim
 // true pendant qu'un geste d'epee maintient une action (parade, charge, coup) : la pose des doigts/de l'arme n'est pas memorisee.
 bool Input_GestureHeld();
 void Input_SetHeavyHaptics(bool on);
+void Input_SetSwingDir(bool on);   // direction du coup d epee : touche de deplacement injectee selon le geste
 // Arc : halo + vibrations de tension de la corde ; drawTime = temps de tension pour un tir a pleine puissance (s).
 void Input_SetBowFx(bool on, float drawTime);
 // Alertes PV/mana bas (halos, anneau lumineux, battement de coeur) : seuils en % du maximum.

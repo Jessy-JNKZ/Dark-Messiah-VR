@@ -7,7 +7,7 @@
 **Full Virtual Reality mod for Dark Messiah of Might & Magic: 6DoF head and hand tracking, physical melee combat, bow drawing and immersive spellcasting.**
 
 [![Status](https://img.shields.io/badge/Status-Work%20in%20progress-FF8C00?style=for-the-badge&labelColor=11151C)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
-[![Progress](https://img.shields.io/badge/Progress%20to%201.0-70%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
+[![Progress](https://img.shields.io/badge/Progress%20to%201.0-85%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20(x86)-29B6F6?style=for-the-badge&labelColor=11151C&logo=windows&logoColor=white)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
 [![OpenXR](https://img.shields.io/badge/OpenXR-1.0-00FF38?style=for-the-badge&labelColor=11151C)](https://www.khronos.org/openxr/)
 [![License](https://img.shields.io/github/license/Jessy-JNKZ/Dark-Messiah-VR?style=for-the-badge&color=A820FF&labelColor=11151C)](LICENSE)
@@ -48,7 +48,7 @@
 ## 📊 Progress to version 1.0
 
 ```
-███████████████████░░░░░░░░░  ~70 %
+████████████████████████░░░░  ~85 %
 ```
 
 | Area | State |
@@ -58,26 +58,27 @@
 | HUD and menus on a floating 3D plane | ✅ Done |
 | Controllers: movement, aiming, interaction | ✅ Done |
 | Bow (hand-drawn string) | ✅ Done |
-| Sword gestures (strikes, heavy attack, parry) | 🟨 Working, being refined |
+| Sword gestures (strikes, heavy attack, parry, wrist gauge) | ✅ Done |
 | Player body and arms (IK, height / arm-length calibration) | ✅ Done |
 | Spellcasting with the hands | 🟨 To be tested |
-| In-VR settings menu | 🟨 In progress |
+| In-VR settings menu | ✅ Done |
 | Kicks | ✅ Kept as is |
 | Comfort options: smooth / snap turning, vignette | 🟨 Added, being tested |
 | Extra locomotion variants | ⬜ Planned |
-| Performance pass and wider headset testing | ⬜ Planned |
+| Performance pass | ✅ Done (80 Hz almost held on Quest 3) |
+| Wider headset testing | ⬜ Planned |
 | Installer / packaged release | ⬜ Planned |
 
 ---
 
 ## ✨ Key Features
 
-- **🥽 Real stereo 3D:** the game's Direct3D 9 frames are bridged to OpenXR (through a shared surface to Direct3D 11), with a proper field of view per eye.
+- **🥽 Real stereo 3D:** the game's Direct3D 9 frames are bridged to OpenXR (asynchronous read-back into Direct3D 11, then FSR upscaling), with a proper field of view per eye. About 78 stereo pairs per second on a Quest 3 / RTX 4070 setup.
 - **🧭 6DoF tracking:** head position and orientation drive the camera in real time, with room-scale movement.
-- **🖥️ HUD on your wrist and in space:** health and mana gauges, menus and the inventory are extracted from the 2D screen and placed on 3D planes.
+- **🖥️ HUD on your wrists and in space:** health and mana gauges on the left hand, a charge / parry gauge on the right hand while a melee weapon is held, plus menus and the inventory on floating 3D planes.
 - **🕹️ Motion controllers:** movement, aiming and interaction with Meta Quest and other OpenXR controllers.
-- **⚔️ Physical melee:** swing the sword with your arm; sword rotation in the hand is adjustable.
-- **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings.
+- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry.
+- **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, a tapered tension gauge attached to the bow and a haptic click at full draw.
 - **✋ Finger poses:** grip closes the hand, trigger drives the index finger.
 - **🧍 Player body:** the player model is posed with 2-bone IK from your head and hands, with height and arm-length calibration.
 - **🎚️ In-VR settings panel:** adjust the mod live and save the values to an `.ini`.
@@ -193,11 +194,12 @@ Dependencies are bundled in `deps/`: [MinHook](https://github.com/TsudaKageyu/mi
 | Path | Content |
 | :--- | :--- |
 | `src/dllmain.cpp` | Direct3D 9 hooks and mod entry point |
-| `src/bridge.cpp` | D3D9Ex → D3D11 bridge |
+| `src/bridge.cpp` | D3D9 → D3D11 bridge (read-back, FXAA) |
 | `src/xr.cpp` | OpenXR session, swapchains, poses |
 | `src/view.cpp` | Camera, body model, arm IK |
 | `src/input.cpp` | Controllers, bow, sword, gestures |
-| `src/ui.cpp` | In-VR settings panel |
+| src/ui.cpp | In-VR settings panel |
+| src/texpack.cpp | Optional HD texture pack installer |
 | `src/launcher/` | One-click launcher |
 
 ---

@@ -5,6 +5,8 @@ const int UI_W = 800, UI_H = 1120;
 const int CAL_W = 1600, CAL_H = 1200;   // page de calibrage (pleine vue)
 // Panneau de reglages VR (dessine par le mod, affiche a cote du menu en mode pointage). iniPath : fichier de configuration.
 void Ui_Init(const wchar_t* iniPath);
+void Ui_SetSuppressed(bool on);   // cache le panneau (cinematiques, chargements)
+bool Ui_Suppressed();
 bool Ui_Visible();
 // Taille (pixels) de la partie de la texture actuellement utilisee : bouton replie ou panneau complet.
 void Ui_ViewSize(int* w, int* h);
@@ -19,6 +21,9 @@ bool Ui_Render(UINT32* px);
 // u,v dans 0..1 (v < 0 : rien de pointe)
 void Ui_Hover(float u, float v);
 void Ui_Click(float u, float v);
+// Pointeur complet (survol + clic + glisser des curseurs et de la barre de defilement) ; trig = gachette enfoncee.
+void Ui_Pointer(float u, float v, bool trig);
+bool Ui_Dragging();
 // Calibrage des bras. state : 0 aucun, 1 attente des gestes, 2 mesure, 3 termine ; progress 0..1 ; hint : 0 ok, 1 gachettes, 2 bras ; cm : portee affichee.
 void Ui_SetCalib(int state, float progress, int hint, float cm, int trig = 0);   // state 5 : chargement ; trig : bit0 gachette gauche, bit1 droite pressees
 int  Ui_CalibPick(float u, float v);     // case visee dans la page de posture : 0 debout, 1 assis, -1 aucune

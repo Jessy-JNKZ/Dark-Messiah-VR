@@ -23,7 +23,10 @@ void Logo_Faded(float a, UINT32* out) {
     out[i] = ((((v >> 24) & 255) * k / 255) << 24) | ((((v >> 16) & 255) * k / 255) << 16) | ((((v >> 8) & 255) * k / 255) << 8) | ((v & 255) * k / 255);
   }
 }
-void Logo_Draw(HDC dc, int x, int y, int size) {
+static void LogoBlit(HDC dc, int x, int y, int w, int h);
+void Logo_Draw(HDC dc, int x, int y, int size) { LogoBlit(dc, x, y, size, size); }
+void Logo_DrawW(HDC dc, int x, int y, int w, int h) { LogoBlit(dc, x, y, w, h); }
+static void LogoBlit(HDC dc, int x, int y, int w, int h) {
   static HDC mem = nullptr; static HBITMAP bmp = nullptr;
   if (!mem) {
     const UINT32* p = Logo_Pixels(); if (!p) return;
@@ -35,6 +38,6 @@ void Logo_Draw(HDC dc, int x, int y, int size) {
   }
   BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
   SetStretchBltMode(dc, HALFTONE);
-  AlphaBlend(dc, x, y, size, size, mem, 0, 0, LOGO_S, LOGO_S, bf);
+  AlphaBlend(dc, x, y, w, h, mem, 0, 0, LOGO_S, LOGO_S, bf);
 }
 }
