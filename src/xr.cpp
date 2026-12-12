@@ -252,6 +252,7 @@ static void PollInput(XrTime t) {
     XrSpaceLocation gl{XR_TYPE_SPACE_LOCATION};
     if (g_gripSp[h] && XR_SUCCEEDED(xrLocateSpace(g_gripSp[h], g_space, t, &gl)) && (gl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
       g_in.gripValid[h] = true;
+      g_in.gripPos[h][0] = gl.pose.position.x; g_in.gripPos[h][1] = gl.pose.position.y; g_in.gripPos[h][2] = gl.pose.position.z;
       g_in.gripQuat[h][0] = gl.pose.orientation.x; g_in.gripQuat[h][1] = gl.pose.orientation.y; g_in.gripQuat[h][2] = gl.pose.orientation.z; g_in.gripQuat[h][3] = gl.pose.orientation.w;
     }
   }
@@ -593,6 +594,8 @@ static bool g_wristShow = false; static float g_wHp = 0, g_wMaxHp = 100, g_wMana
 static float g_wPos[3] = { -0.025f, -0.06f, -0.08f }, g_wWidth = 0.08f, g_wRot[3] = { 160.f, 90.f, 0.f };
 static float g_wHpGlow = 0.f, g_wManaGlow = 0.f;   // alertes : PV bas (lueur rouge pulsee 0..1), mana basse (lueur bleue 0..1)
 void Xr_SetWristAlert(float hpGlow, float manaGlow) { g_wHpGlow = hpGlow; g_wManaGlow = manaGlow; }
+static bool g_wShield = false;
+void Xr_SetWristShield(bool on) { g_wShield = on; }
 void Xr_SetWristStats(bool show, float hp, float maxHp, float mana, float maxMana) {
   g_wristShow = show; g_wHp = hp; g_wMaxHp = maxHp; g_wMana = mana; g_wMaxMana = maxMana;
 }
@@ -791,6 +794,25 @@ static uint32_t AddWristLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
   L.subImage.swapchain = g_scWrist.h; L.subImage.imageRect = { {0, 0}, {(int32_t)WR_W, (int32_t)WR_H} };
   L.pose.orientation = { q[0], q[1], q[2], q[3] };
   L.pose.position = { g_wPos[0], g_wPos[1], g_wPos[2] };
+  if (g_wShield && g_in.gripValid[0]) {   // bouclier : le dos de la main est contre le bois -> jauges devant le poing, tournees vers la tete
+    const float* gq = g_in.gripQuat[0]; const float* gp = g_in.gripPos[0];
+    V3 z{ g_headPos[0] - gp[0], g_headPos[1] - gp[1], g_headPos[2] - gp[2] };
+    float l = sqrtf(z.x*z.x + z.y*z.y + z.z*z.z);
+    if (l > 0.10f) {
+      z.x /= l; z.y /= l; z.z /= l;
+      V3 x{ z.z, 0.f, -z.x }; float lx = sqrtf(x.x*x.x + x.z*x.z);   // X = haut du monde x Z
+      if (lx > 1e-3f) {
+        x.x /= lx; x.z /= lx;
+        V3 y{ z.y*x.z - z.z*x.y, z.z*x.x - z.x*x.z, z.x*x.y - z.y*x.x };
+        float qw[4], qi[4] = { -gq[0], -gq[1], -gq[2], gq[3] }, ql[4];
+        QuatFromBasis(x, y, z, qw); QMul(qi, qw, ql);   // orientation exprimee dans le repere de la manette
+        float d[4] = { z.x * 0.07f, z.y * 0.07f, z.z * 0.07f, 0.f }, t2[4], dl[4];   // 7 cm du poing vers la tete
+        QMul(qi, d, t2); QMul(t2, gq, dl);
+        L.pose.orientation = { ql[0], ql[1], ql[2], ql[3] };
+        L.pose.position = { dl[0], dl[1], dl[2] };
+      }
+    }
+  }
   L.size = { g_wWidth, g_wWidth * (float)WR_H / (float)WR_W };
   { static bool once = false; if (!once) { once = true; Log("OpenXR: jauges PV/mana affichees sur la main gauche"); } }
   layers[n++] = (const XrCompositionLayerBaseHeader*)&L;

@@ -32,6 +32,8 @@ void View_SetHideAim(bool on);   // masque le reticule et le cadre des objets vi
 void View_ConfigureConsole(bool hideViewmodel, const char* extraCmds);
 // true si la vue 3D du monde est active (sinon menus)
 bool View_InWorld();
+bool View_ShieldHeld();   // un bouclier est accroche a la main gauche du joueur
+int  View_GameUIVisible();   // 1 = menu du jeu affiche (demarrage, pause), 0 = non (jeu, cinematique), -1 = inconnu
 // hand = true : c'est le lacet de la main droite (visee) qui est reporte, sinon celui de la tete.
 // Le lacet de la tete est reporte dans les angles du joueur (deplacement/attaque dans la direction du regard).
 void View_SetFollowHead(bool on, int hand);

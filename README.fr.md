@@ -63,6 +63,8 @@
 | Manettes : déplacement, visée, interaction | ✅ Terminé |
 | Arc (corde tirée à la main) | ✅ Terminé |
 | Gestes d'épée (coups, attaque lourde, parade, jauge au poignet) | ✅ Terminé |
+| Bouclier (tenu en main gauche, à lever pour parer) | ✅ Terminé |
+| Dagues (les deux mains frappent) | ✅ Terminé |
 | Corps et bras du joueur (IK, calibrage taille / longueur des bras) | ✅ Terminé |
 | Sorts lancés avec les mains | 🟨 À tester |
 | Menu de réglages en VR | ✅ Terminé |
@@ -81,7 +83,8 @@
 - **🧭 Suivi 6DoF :** la position et l'orientation de la tête pilotent la caméra en temps réel, avec déplacement à l'échelle de la pièce.
 - **🖥️ HUD aux poignets et dans l'espace :** jauges de vie et de mana sur la main gauche, jauge de charge / parade sur la main droite quand une arme de mêlée est tenue, plus menus et inventaire sur des plans 3D flottants.
 - **🕹️ Manettes de mouvement :** déplacement, visée et interaction avec les manettes Meta Quest et autres manettes OpenXR.
-- **⚔️ Corps à corps physique :** gardez le grip droit enfoncé et balancez pour frapper (la direction suit le geste, aucun faux positif sans le grip) ; grip + gâchette charge une attaque lourde ; une lame tenue en travers pare. Retour haptique à la charge et à la parade.
+- **⚔️ Corps à corps physique :** gardez le grip droit enfoncé et balancez pour frapper (la direction suit le geste, aucun faux positif sans le grip) ; grip + gâchette charge une attaque lourde ; une lame tenue en travers pare. Retour haptique à la charge et à la parade. Les poignets suivent l'animation du jeu pendant les attaques lourdes (désactivable).
+- **🛡️ Bouclier et dagues :** le bouclier suit votre main gauche et se lève pour parer (les jauges de vie et de mana passent devant le poing) ; avec les deux dagues, chaque main frappe.
 - **🏹 Tir à l'arc :** la corde suit votre main, avec ses propres réglages de tension et de pose des mains, une jauge de tension effilée fixée à l'arc et un déclic haptique à pleine tension.
 - **✋ Poses des doigts :** la prise ferme la main, la gâchette commande l'index.
 - **🧍 Corps du joueur :** le modèle du joueur est posé par IK à deux segments depuis la tête et les mains, avec calibrage de la taille et de la longueur des bras.
@@ -201,7 +204,7 @@ Les dépendances sont incluses dans `deps/` : [MinHook](https://github.com/Tsuda
 | `src/bridge.cpp` | Pont D3D9 → D3D11 (relecture, FXAA) |
 | `src/xr.cpp` | Session OpenXR, swapchains, poses |
 | `src/view.cpp` | Caméra, modèle du corps, IK des bras |
-| `src/input.cpp` | Manettes, arc, épée, gestes |
+| `src/input.cpp` | Manettes, arc, gestes de mêlée |
 | src/ui.cpp | Panneau de réglages en VR |
 | src/texpack.cpp | Installeur optionnel du pack de textures HD |
 | `src/launcher/` | Lanceur en un clic |

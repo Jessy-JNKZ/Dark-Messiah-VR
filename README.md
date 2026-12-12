@@ -63,6 +63,8 @@
 | Controllers: movement, aiming, interaction | ✅ Done |
 | Bow (hand-drawn string) | ✅ Done |
 | Sword gestures (strikes, heavy attack, parry, wrist gauge) | ✅ Done |
+| Shield (held in the left hand, raise it to parry) | ✅ Done |
+| Dual daggers (both hands strike) | ✅ Done |
 | Player body and arms (IK, height / arm-length calibration) | ✅ Done |
 | Spellcasting with the hands | 🟨 To be tested |
 | In-VR settings menu | ✅ Done |
@@ -81,7 +83,8 @@
 - **🧭 6DoF tracking:** head position and orientation drive the camera in real time, with room-scale movement.
 - **🖥️ HUD on your wrists and in space:** health and mana gauges on the left hand, a charge / parry gauge on the right hand while a melee weapon is held, plus menus and the inventory on floating 3D planes.
 - **🕹️ Motion controllers:** movement, aiming and interaction with Meta Quest and other OpenXR controllers.
-- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry.
+- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry. The wrists follow the game's animation during heavy attacks (can be turned off).
+- **🛡️ Shield and daggers:** the shield follows your left hand and raising it parries (health and mana gauges move in front of your fist); with dual daggers, each hand strikes.
 - **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, a tapered tension gauge attached to the bow and a haptic click at full draw.
 - **✋ Finger poses:** grip closes the hand, trigger drives the index finger.
 - **🧍 Player body:** the player model is posed with 2-bone IK from your head and hands, with height and arm-length calibration.
@@ -201,7 +204,7 @@ Dependencies are bundled in `deps/`: [MinHook](https://github.com/TsudaKageyu/mi
 | `src/bridge.cpp` | D3D9 → D3D11 bridge (read-back, FXAA) |
 | `src/xr.cpp` | OpenXR session, swapchains, poses |
 | `src/view.cpp` | Camera, body model, arm IK |
-| `src/input.cpp` | Controllers, bow, sword, gestures |
+| `src/input.cpp` | Controllers, bow, melee gestures |
 | src/ui.cpp | In-VR settings panel |
 | src/texpack.cpp | Optional HD texture pack installer |
 | `src/launcher/` | One-click launcher |

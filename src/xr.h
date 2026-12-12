@@ -16,10 +16,12 @@ struct VrInput {
   float stick[2][2] = {}; float trigger[2] = {}, squeeze[2] = {};
   bool primary[2] = {}, secondary[2] = {}, thumbClick[2] = {}, menu = false;   // primary = X/A, secondary = Y/B
   bool poseValid[2] = {}; float pos[2][3] = {}, quat[2][4] = {};
+  float gripPos[2][3] = {};
   bool gripValid[2] = {}; float gripQuat[2][4] = {};   // orientation de la prise (grip) : -Z = axe d'un objet tenu dans le poing (lame)
   bool bodyValid[2] = {}; float shoulder[2][3] = {}, elbow[2][3] = {};   // suivi du corps (XR_FB_body_tracking) : epaule et coude de chaque bras, espace LOCAL (m)
 };
 bool Xr_GetInput(VrInput* out);
+void Xr_SetWristShield(bool on);   // bouclier en main : les jauges passent du dos de la main au devant du poing, face au joueur
 // Vibration de la manette (0 = gauche, 1 = droite) : amplitude 0..1, duree en ms. Appelable depuis n'importe quel thread.
 void Xr_Haptic(int hand, float amplitude, int ms);
 // Intensite globale des vibrations (0 = coupees, 1 = normal, jusqu'a 2).

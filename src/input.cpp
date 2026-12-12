@@ -211,6 +211,13 @@ static bool g_swingOn = true, g_heavyOn = true, g_parryOn = true, g_gestHeld = f
 void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime) {
   g_swingOn = on; g_heavyOn = heavy; g_parryOn = parry; if (speed >= 0.5f) g_swingSpeed = speed; if (heavyTime >= 0.1f) g_heavyTime = heavyTime; }
 bool Input_GestureHeld() { return g_gestHeld; }
+static bool g_heavyAnimOn = true; static DWORD g_heavyAnimTick = 0;
+void Input_SetHeavyAnim(bool on) { g_heavyAnimOn = on; }
+float Input_HeavyAnimWeight() {
+  if (!g_heavyAnimOn || !g_heavyAnimTick) return 0.f;
+  const DWORD dt = GetTickCount() - g_heavyAnimTick;
+  return dt < 700 ? 1.f : (dt < 950 ? (950 - dt) / 250.f : 0.f);
+}
 static bool g_heavyHap = true;
 void Input_SetHeavyHaptics(bool on) { g_heavyHap = on; }
 static bool g_bowFx = true; static float g_bowTime = 4.0f;
@@ -218,6 +225,8 @@ void Input_SetBowFx(bool on, float drawTime) { g_bowFx = on; if (drawTime >= 0.1
 static bool g_alertOn = true; static float g_lowHpPct = 25.f, g_lowManaPct = 20.f;
 void Input_SetAlerts(bool on, float hpPct, float manaPct) { g_alertOn = on; g_lowHpPct = hpPct; g_lowManaPct = manaPct; }
 static bool g_bow = false, g_melee = false;   // g_melee : arme de melee tenue -> pas de visee a la main, le corps suit la tete
+static bool g_dagger = false, g_leftStruck = false;   // dagues : les deux mains frappent ; g_leftStruck : la prise gauche a servi a frapper (pas a utiliser)
+bool Input_DaggerHeld() { return g_dagger; }
 static bool g_bowTrig = false;
 bool Input_BowTrigger() { return g_bowTrig; }
    // arme a distance tenue (arbalete/arc) : visee a la main gauche
@@ -227,6 +236,7 @@ static void WeaponDiag() {
   char nm[64]; if (!WeaponName(nm, sizeof nm)) return;
   g_bow = strstr(nm, "CrossBow") || strstr(nm, "Bow");
   g_melee = !g_bow && nm[0] != '(';   // (aucune) = sort, sinon arme (epee, dague...)
+  g_dagger = g_melee && strstr(nm, "Dagger");
   if (strcmp(nm, last)) { strcpy_s(last, nm); Log("Input: arme active = %s", nm); }
 }
 
@@ -417,7 +427,9 @@ void Input_Tick() {
   const bool quickShow = !g_everInGame || GetTickCount() - menuTick < 3000;   // menu de demarrage ou pause voulu par le joueur : aucun delai
   const bool loadingNow = EngineLoading() || (EngineConnected() == 1 && !g_everInGame);   // chargement, ou cinematique d intro (connecte, aucune partie jouee encore)
   const bool clickHide = (int)(g_clickHideUntil - GetTickCount()) > 0;   // clic sur le menu du jeu : un chargement peut bloquer le rendu, on retire le panneau avant
-  { bool supp = loadingNow || clickHide || (!world && !quickShow && (!curSince || GetTickCount() - curSince < 400)); if (!world && quickShow && !CursorShowing()) supp = true;  static int prevS = -1; if ((int)supp != prevS) { prevS = supp; Log("Input: panneau de reglages VR %s (monde3D=%d curseur=%d)", supp ? "MASQUE (cinematique / chargement)" : "autorise", (int)world, (int)CursorShowing()); } Ui_SetSuppressed(supp); }
+  const int gameUi = View_GameUIVisible();
+  const bool cineNow = gameUi == 0 && (!world || !g_everInGame);   // image a plat sans menu du jeu = cinematique : ni panneau ni embleme
+  { bool supp = loadingNow || cineNow || clickHide || (!world && !quickShow && (!curSince || GetTickCount() - curSince < 400)); if (!world && quickShow && !CursorShowing()) supp = true;  static int prevS = -1; if ((int)supp != prevS) { prevS = supp; Log("Input: panneau de reglages VR %s (monde3D=%d curseur=%d menuJeu=%d)", supp ? "MASQUE (cinematique / chargement)" : "autorise", (int)world, (int)CursorShowing(), gameUi); } Ui_SetSuppressed(supp); }
   Ui_SetAllowed(!world || !g_everInGame);   // reglages VR : menus (pause, demarrage) ; pas dans l'inventaire en jeu
   // boutons communs
   Key(SC_ESC, in.menu);
@@ -535,6 +547,7 @@ void Input_Tick() {
     if (lowMana && !wasLowMana) Log("Input: alerte mana basse (%.0f / %.0f)", mn, mmn);
     wasLow = lowHp; wasLowMana = lowMana;
     Xr_SetWristAlert(hpGlow, lowMana ? 1.f : 0.f);
+    Xr_SetWristShield(View_ShieldHeld());
     Bridge_SetAlerts(hpHalo, lowMana ? 0.6f : 0.f); }
   g_aimHand = g_bow ? 0 : (1 ^ g_aimFlip);   // arbalete/arc : main gauche, sinon main droite
   // Le corps suit toujours la tete. Seul l'arc/arbalete : pendant que la gachette droite tend l'arc (et un court instant apres le
@@ -619,7 +632,15 @@ void Input_Tick() {
   Key(SC_LCTRL, g_crouch);
   Key(SC_SPACE, up && !g_noJump);
   Key(SC_F, in.secondary[1]);                       // B : coup de pied
-  Key(SC_E, (!(g_melee && g_swingOn) && in.squeeze[1] > 0.6f) || in.squeeze[0] > 0.6f);   // prise gauche : utiliser / ramasser ; prise droite aussi, sauf avec une arme de melee (elle arme les coups)
+  bool useL = in.squeeze[0] > 0.6f;
+  {   // dagues : la prise gauche arme les coups ; utiliser / ramasser part au relachement, seulement si aucun coup n a ete donne
+    static bool prevL = false; static DWORD useUntil = 0; const DWORD nwE = GetTickCount(); const bool gl = useL;
+    if (gl && !prevL) g_leftStruck = false;
+    if (!gl && prevL && g_dagger && !g_leftStruck) useUntil = nwE + 120;
+    prevL = gl;
+    if (g_dagger && g_swingOn) useL = (int)(useUntil - nwE) > 0;
+  }
+  Key(SC_E, (!(g_melee && g_swingOn) && in.squeeze[1] > 0.6f) || useL);   // prise gauche : utiliser / ramasser ; prise droite aussi, sauf avec une arme de melee (elle arme les coups)
   Key(SC_TAB, in.secondary[0]);                     // Y : journal
   // Epee (arme de melee en main droite), gestes mesures par rapport a la tete :
   //  - coup normal : geste rapide de la main droite (vitesse sur ~40 ms >= seuil) = appui bref sur l'attaque. Il faut ralentir
@@ -641,6 +662,7 @@ void Input_Tick() {
     LARGE_INTEGER qf, qc; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&qc);
     const double t = (double)qc.QuadPart / (double)qf.QuadPart;
     float hp[3], hq[4]; float speed = 0.f; bool raised = false, guard = false, strike = false, headHigh = false;
+    bool strikeL = false; float spL = 0.f; int dirL = 0;   // main gauche (dagues)
     const bool trigHeld = in.trigger[1] > 0.5f;
     const bool gripHeld = in.squeeze[1] > 0.6f;           // epee : la prise droite autorise les coups (prise + gachette = attaque lourde)
     static double pulseBegin = 0; static int pendDir = 0; pendDir = 0;
@@ -706,9 +728,27 @@ void Input_Tick() {
         }
         else if (t - lastRej > 0.3 && g_melee) { lastRej = t; Log("Input: geste ignore (%s, %.1f m/s, %.0f cm, eloignement %.1f, avant %.1f, main G %.1f)", why, speed, disp * 100.f, radial, fwd, speedL); }
       }
+      spL = speedL;
+      if (g_dagger && lOk && speedL >= g_swingSpeed && speedL <= 12.f && t >= runUntil) {   // coup de la dague gauche : memes filtres que la droite
+        const float* lp = cur.l; float rl = sqrtf(lp[0] * lp[0] + lp[1] * lp[1] + lp[2] * lp[2]); if (rl < 0.05f) rl = 0.05f;
+        const float radial = (vl[0] * lp[0] + vl[1] * lp[1] + vl[2] * lp[2]) / rl, fwd = vl[0] * fx + vl[2] * fz;
+        float dispL = 0.f;
+        for (int j = 1; j < hn; ++j) { const S& o = hist[(hi + HN - 1 - j) % HN]; double dt = cur.t - o.t; if (dt < 0.09 && j < hn - 1) continue;
+          if (dt < 0.25 && o.lv) { float dx = cur.l[0] - o.l[0], dy = cur.l[1] - o.l[1], dz = cur.l[2] - o.l[2]; dispL = sqrtf(dx * dx + dy * dy + dz * dz); } break; }
+        const bool stickL = fabsf(in.stick[0][0]) > 0.3f || fabsf(in.stick[0][1]) > 0.3f;
+        strikeL = radial >= -0.3f * speedL && fwd >= -0.35f * speedL && vl[1] <= 0.75f * speedL && !(vl[1] < -0.8f * speedL && lp[1] < -0.35f) && dispL >= 0.15f && !(stickL && speed > 0.5f * g_swingSpeed);
+        if (strikeL && g_dirKeys) { const float lat = vl[0] * (-fz) + vl[2] * fx, vt = fabsf(vl[1]) * 0.8f; if (fabsf(lat) >= fabsf(fwd) && fabsf(lat) >= vt) dirL = lat > 0.f ? SC_D : SC_A; }
+      }
       float across = bh > 1e-3f ? fabsf((bx * fx + bz * fz) / bh) : 1.f;   // 0 = lame en travers, 1 = lame vers l'avant
       guard = ahead > 0.08f && rel[1] < 0.25f && rel[1] > -0.60f && fabsf(by) < 0.6f && across < 0.7f && speed < 1.5f;
-      if (g_melee && !guard && ahead > 0.08f && speed < 0.8f && t - lastDiag > 1.0) {   // DIAG garde : pourquoi la parade ne prend pas
+      if (View_ShieldHeld()) {   // bouclier equipe : on pare en levant le bouclier (main gauche devant soi, a hauteur de poitrine), plus avec la lame
+        guard = false;
+        if (in.poseValid[0]) {
+          const float lx0 = in.pos[0][0] - hp[0], ly0 = in.pos[0][1] - hp[1], lz0 = in.pos[0][2] - hp[2];
+          guard = !gripHeld && lx0 * fx + lz0 * fz > 0.25f && ly0 > -0.20f && ly0 < 0.20f;   // leve franchement ; la prise droite (attaque) baisse la garde
+        }
+      }
+      if (g_melee && !View_ShieldHeld() && !guard && ahead > 0.08f && speed < 0.8f && t - lastDiag > 1.0) {   // DIAG garde : pourquoi la parade ne prend pas
         lastDiag = t;
         Log("Input: garde ? devant %.0f cm, hauteur %.0f cm, lame verticale %.2f, lame vers l'avant %.2f, %.1f m/s (prise %s)",
             ahead * 100.f, rel[1] * 100.f, by, across, speed, in.gripValid[1] ? "oui" : "non");
@@ -722,6 +762,7 @@ void Input_Tick() {
         if (guard) { unguardT = -1; if (guardT < 0) guardT = t; if (!parrying && t - guardT > 0.1) { parrying = true; Log("Input: parade par geste"); } }
         else { guardT = -1; if (parrying) { if (unguardT < 0) unguardT = t; if (t - unguardT > 0.15) { parrying = false; Log("Input: fin de parade"); } } }
       } else parrying = false;
+      if (View_ShieldHeld() && gripHeld) { parrying = false; guardT = -1; }   // bouclier : attaquer passe avant la garde
       // attaque lourde : charge
       // la charge ne demarre que manette a hauteur de la tete (ou plus haut) ET gachette droite enfoncee
       if (g_heavyOn && !charging && !parrying) {
@@ -744,6 +785,16 @@ void Input_Tick() {
         } else if (!armed && speed < g_swingSpeed * 0.4f) armed = true;
       }
     }
+    if (can && g_dagger) {   // dague gauche : prise gauche + geste = meme clic d attaque
+      static bool armedL = true; static double lastHitL = 0;
+      if (armedL && strikeL && in.squeeze[0] > 0.6f && !charging && !parrying && t - lastHitL > 0.35 && t > pulseEnd + 0.05) {
+        armedL = false; lastHitL = t; g_leftStruck = true;
+        const double dl = dirL ? 0.04 : 0.0; pulseBegin = t + dl; pulseEnd = t + dl + 0.09;
+        if (dirL) { g_atkKey = dirL; g_atkUntil = GetTickCount() + 200; }
+        Log("Input: coup de dague gauche par geste (%.1f m/s)", spL);
+      } else if (!armedL && spL < g_swingSpeed * 0.4f) armedL = true;
+    }
+    if (charging) g_heavyAnimTick = GetTickCount();
     swingDown = (t >= pulseBegin && t < pulseEnd) || charging;
     parryDown = parrying;
     g_gestHeld = swingDown || parryDown;

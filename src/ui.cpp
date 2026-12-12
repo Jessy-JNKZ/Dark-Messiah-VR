@@ -18,7 +18,7 @@
 
 namespace dmvr {
 enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
-          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, N_ROWS = BLD0 + 9 };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
+          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, N_ROWS = BLD0 + 10 };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
   { "Champ de vision (deg)",     false,  90, 150, 5,   L"Stereo", L"HFov",         130, "%.0f" },
@@ -145,6 +145,7 @@ static Row g_rows[N_ROWS] = {
   { "Jauge epee : rotation Y (deg)", false, -180, 180, 1, L"Sword", L"GaugeRY", -90, "%.0f" },
   { "Jauge epee : rotation Z (deg)", false, -180, 180, 1, L"Sword", L"GaugeRZ", 0, "%.0f" },
   { "Jauge epee : taille (cm)", false, 3, 20, 0.5f, L"Sword", L"GaugeSize", 8, "%.1f" },
+  { "Attaque lourde : animation du jeu (test)", true, 0, 1, 1, L"Sword", L"HeavyAnim", 1, "" },
 };
 static_assert(sizeof(g_rows) / sizeof(g_rows[0]) == N_ROWS, "table des reglages != enum");
 static std::wstring g_ini;
@@ -173,7 +174,7 @@ static const Group g_groups[] = {
   { "Doigts (grip = fermer, gachette = index)", 2, 1, { { nullptr, FING0, 3, false } }, false, false },
   { "Epee", 2, 3, { { "Gestes", SWING0, 7, false }, { "Rotation dans la main", SWORD0, 3, true }, { "Position dans la main", SWORDP, 3, true } }, true, false },
   { "Jauges PV / mana",           2, 2, { { "Position et taille", WRIST0, 4, false }, { "Rotation", WRIST0 + 4, 3, true } }, true, false },
-  { "Epee : options des barres", 2, 1, { { nullptr, BLD0, 2, false } }, false, false },
+  { "Epee : options des barres", 2, 2, { { nullptr, BLD0, 2, false }, { nullptr, BLD0 + 9, 1, false } }, false, false },
   { "Epee : jauge de la main droite", 2, 1, { { nullptr, BLD0 + 2, 7, false } }, false, false },
   { "Taille et bras : ajustements", 2, 1, { { nullptr, ARM0, 6, false } }, false, false },
   { "Arc en main",                3, 2, { { "Rotation", BOW0, 3, true }, { "Position dans la main", BOWPOS, 3, true } }, true, false },
@@ -335,6 +336,7 @@ static void Apply() {
   View_SetArrowOffset(g_rows[ARR0].val, g_rows[ARR0 + 1].val, g_rows[ARR0 + 2].val);
   Input_SetArrowPitch(g_rows[ARR0 + 3].val);
   Xr_SetBladeOn(g_rows[BLD0].val > 0.5f); Input_SetSwingDir(g_rows[BLD0 + 1].val > 0.5f);
+  Input_SetHeavyAnim(g_rows[BLD0 + 9].val > 0.5f);
   Xr_SetBladePos(g_rows[BLD0 + 2].val, g_rows[BLD0 + 3].val, g_rows[BLD0 + 4].val, g_rows[BLD0 + 5].val, g_rows[BLD0 + 6].val, g_rows[BLD0 + 7].val, g_rows[BLD0 + 8].val);
   Xr_SetBowGaugePos(g_rows[GAU0].val, g_rows[GAU0 + 1].val, g_rows[GAU0 + 2].val, g_rows[GAU0 + 3].val, g_rows[GAU0 + 4].val, g_rows[GAU0 + 5].val, g_rows[GAU0 + 6].val);
   View_SetBowHandGap(g_rows[HANDGAP].val);

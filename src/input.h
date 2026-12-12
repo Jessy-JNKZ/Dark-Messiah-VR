@@ -21,6 +21,9 @@ bool Input_RoomMoveActive();                  // vrai si ces touches sont (ou vi
 void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime);
 // true pendant qu'un geste d'epee maintient une action (parade, charge, coup) : la pose des doigts/de l'arme n'est pas memorisee.
 bool Input_GestureHeld();
+void Input_SetHeavyAnim(bool on);
+float Input_HeavyAnimWeight();   // attaque lourde : 1 pendant la charge et la frappe, puis fondu vers 0 (0 = main pilotee par la manette seule)
+bool Input_DaggerHeld();   // dagues en main : les deux mains suivent l animation
 void Input_SetHeavyHaptics(bool on);
 void Input_SetSwingDir(bool on);   // direction du coup d epee : touche de deplacement injectee selon le geste
 // Arc : halo + vibrations de tension de la corde ; drawTime = temps de tension pour un tir a pleine puissance (s).
