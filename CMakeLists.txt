@@ -32,7 +32,7 @@ target_include_directories(openxr_headers INTERFACE deps/OpenXR-SDK/include)
 target_link_libraries(openxr_headers INTERFACE openxr_loader)
 
 # ---- Le mod ----
-add_library(dark_messiah_vr SHARED src/dllmain.cpp src/log.cpp src/log.h src/bridge.cpp src/bridge.h src/xr.cpp src/xr.h src/view.cpp src/view.h src/input.cpp src/input.h src/ui.cpp src/ui.h src/texpack.cpp src/texpack.h src/logo.cpp src/logo.h res/mod.rc)
+add_library(dark_messiah_vr SHARED src/dllmain.cpp src/log.cpp src/log.h src/bridge.cpp src/bridge.h src/xr.cpp src/xr.h src/view.cpp src/view.h src/input.cpp src/input.h src/ui.cpp src/ui.h src/texpack.cpp src/texpack.h src/logo.cpp src/logo.h src/trace.cpp src/trace.h src/lens.h res/mod.rc)
 target_compile_definitions(dark_messiah_vr PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(dark_messiah_vr PRIVATE /W4 /utf-8)
 target_link_libraries(dark_messiah_vr PRIVATE minhook openxr_headers d3d11 dxgi d3dcompiler gdi32 advapi32 shell32 user32)

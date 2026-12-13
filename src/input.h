@@ -16,6 +16,7 @@ void Input_SetArrowPitch(float deg);                  // inclinaison ajoutee a l
 bool Input_BowTrigger();                              // gachette droite enfoncee avec un arc en main
 void Input_SetRoomMove(int fwd, int left);   // deplacement demande par le suivi du corps (-1/0/1), applique si le stick gauche est au repos
 bool Input_RoomMoveActive();                  // vrai si ces touches sont (ou viennent d'etre) appliquees
+bool Input_Moving();                          // une direction de deplacement est demandee (stick gauche, suivi du corps ou clavier)
 // Epee : coup declenche par un geste rapide de la main droite (vitesse en m/s, relative a la tete).
 // heavy : lever l'epee puis frapper = attaque lourde ; parry : epee en travers devant soi = parade.
 void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime);
@@ -24,6 +25,10 @@ bool Input_GestureHeld();
 void Input_SetHeavyAnim(bool on);
 void Input_SetWeights(float sword, float dagger, float staff, float shield, bool clickLock);   // poids des armes (0..1), curseur fige au clic
 void Input_SetHeadBob(bool on);   // balancement de tete du jeu en marchant
+bool Input_Zoom();                 // arc en main, gachette gauche tenue
+bool Input_LensLift();             // visee relevee (loupe ouverte, et jusqu'au depart de la fleche)
+const char* Input_WeaponName();   // classe de l'arme active, "(aucune)" mains vides, "?" pas encore lue
+void Input_SetExtraCmds(const char* cmds);   // commandes console de l'ini, envoyees une fois en jeu
 
 void Input_CheatSkillPoints(int n);        // triche (menu avance) : ajoute des points de competence
 void Input_SetShieldParry(float below);   // hauteur minimale de la parade au bouclier (m sous les yeux)

@@ -616,10 +616,25 @@ bool Xr_BowAim(float o[3], float d[3], float q[4]) {
   if (l < 0.05f) return false;
   for (int i = 0; i < 3; ++i) { d[i] = v[i] / l; o[i] = g_in.pos[0][i]; }
   { float ao[3], ad[3]; if (View_BowAxisXr(ao, ad)) for (int i = 0; i < 3; ++i) { o[i] = ao[i]; d[i] = ad[i]; } }   // axe reel de la fleche (visee, tir et ligne identiques)
+  if (Input_LensLift()) {   // loupe : visee relevee de 7 degres, pour que la main et l'arc ne soient plus devant la cible
+    const float flat = sqrtf(d[0]*d[0] + d[2]*d[2]);
+    if (flat > 0.05f) {
+      const float el = fminf(atan2f(d[1], flat) + 7.f * 0.0174533f, 1.55f), k = cosf(el) / flat;   // y = haut en OpenXR
+      d[0] *= k; d[2] *= k; d[1] = sinf(el);
+    }
+  }
   float w = 1.f - d[2];   // arc le plus court de (0,0,-1) vers d : axe = (dy, -dx, 0), w = 1 + a.d
   if (w < 1e-4f) { q[0] = 0; q[1] = 1; q[2] = 0; q[3] = 0; return true; }
   float qx = d[1], qy = -d[0], qz = 0.f, n = sqrtf(qx*qx + qy*qy + qz*qz + w*w);
   q[0] = qx / n; q[1] = qy / n; q[2] = qz / n; q[3] = w / n;
+  return true;
+}
+bool Xr_LensRay(float o[3], float d[3]) {
+  if (!g_in.valid || !g_in.poseValid[0]) return false;
+  const V3 f = Rot(g_in.quat[0], {0, 0, -1});
+  o[0] = g_in.pos[0][0]; o[1] = g_in.pos[0][1]; o[2] = g_in.pos[0][2]; d[0] = f.x; d[1] = f.y; d[2] = f.z;
+  float bo[3], bd[3], bq[4];
+  if (g_in.trigger[1] > 0.2f && Xr_BowAim(bo, bd, bq)) for (int i = 0; i < 3; ++i) { o[i] = bo[i]; d[i] = bd[i]; }
   return true;
 }
 static uint32_t AddAimLayers(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {

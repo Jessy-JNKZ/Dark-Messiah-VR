@@ -1,4 +1,5 @@
 #include "log.h"
+#include "trace.h"
 #include <cstdarg>
 #include <cstdio>
 
@@ -41,6 +42,7 @@ void Log(const char* fmt, ...) {
   int n = snprintf(line, sizeof(line), "[%02u:%02u:%02u.%03u][T%05lu] %s\r\n",
                    t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, GetCurrentThreadId(), msg);
   if (n <= 0) return;
+  Trace_Line(line);
   EnterCriticalSection(&g_cs);
   DWORD w; WriteFile(g_file, line, (DWORD)n, &w, nullptr);
   FlushFileBuffers(g_file);

@@ -83,6 +83,59 @@
 
 ---
 
+## 🧭 Interface du mod
+
+Éléments dessinés par le mod (rendus hors du jeu, avec des valeurs d'exemple).
+
+### HUD
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/hud/bow-lens.png" alt="Loupe de visée de l'arc"><br><sub>Loupe de visée de l'arc</sub></td>
+    <td align="center" width="33%"><img src="images/hud/health-mana-ring.png" alt="Anneau PV / mana"><br><sub>Anneau PV / mana</sub></td>
+    <td align="center" width="33%"><img src="images/hud/belt-wheel.png" alt="Roue de la barre d'objets"><br><sub>Roue de la barre d'objets</sub></td>
+  </tr>
+</table>
+
+### Calibrage du corps
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/calibration-loading.png" alt="Chargement"><br><sub>Chargement</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-posture.png" alt="Debout ou assis"><br><sub>Debout ou assis</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-pose.png" alt="Bras en croix"><br><sub>Bras en croix</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/calibration-measure.png" alt="Mesure"><br><sub>Mesure</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-done.png" alt="Résultat"><br><sub>Résultat</sub></td>
+  </tr>
+</table>
+
+### Panneau de réglages VR
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/menu-news.png" alt="Annonces"><br><sub>Annonces</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-display.png" alt="Affichage"><br><sub>Affichage</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-hands.png" alt="Mains"><br><sub>Mains</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/menu-weapons.png" alt="Armes"><br><sub>Armes</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-spells.png" alt="Sorts"><br><sub>Sorts</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-controls.png" alt="Commandes"><br><sub>Commandes</sub></td>
+  </tr>
+</table>
+
+### Dernières nouveautés
+
+- Loupe en touchant la gâchette gauche, arc bandé
+- Marche : double clic sur le stick gauche (bascule)
+- Bouton « Par défaut » à côté de « Remettre à 0 »
+- Animations de sortie d'arme et de sort du jeu conservées
+- Corrections : armes qui tremblent, mains figées après l'épée longue, corps trop en avant avec un sort
+
+---
+
 ## 📊 Progression vers la version 1.0
 
 ```

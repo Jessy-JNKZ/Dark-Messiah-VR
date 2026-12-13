@@ -14,6 +14,7 @@ void View_SetRoomScale(bool on, float deadzoneM);   // le corps du personnage su
 bool View_AddBodyYaw(float deg);   // rotation du corps demandee par le joueur ; false si la vue ne tient pas encore l'orientation
 void View_SetBodyYaw(float deg);   // impose l'orientation du corps (restauration apres un menu)
 void View_SetModelScale(float s);      // echelle du modele 3D du personnage (1 = normal ; < 1 : la camera est plus haute par rapport au buste)
+void View_SetSpellBodyBack(float cm);    // avec un sort et a l'arret : recul du corps
 void View_SetShoulderDrop(float cm);   // epaules du joueur sous les yeux (cm)
 void View_CountDip();                          // diagnostic : compte les appels DrawIndexedPrimitive
 bool View_InDrawVM();                        // vrai pendant le dessin du modele de vue (bras + arme)
@@ -51,6 +52,7 @@ void View_SetSrvDiag(bool on);
 void View_SetBowHandGap(float cm);
 bool View_Carrying();    // un objet est tenu a la main (sans telekinesie)
 void View_StartThrow();  // il va etre lance : garder l'animation d'origine
+void View_StartDraw();    // sortie d'arme ou de sort : animation d'origine du jeu
 bool View_TkHolding();   // la telekinesie tient un objet
 void View_TkDrop();      // demande de le poser (sans le lancer)
 bool View_TkDropped();   // l'objet vient d'etre pose

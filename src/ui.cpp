@@ -18,11 +18,11 @@
 
 namespace dmvr {
 enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
-          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
+          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
   { "Champ de vision (deg)",     false,  90, 150, 5,   L"Stereo", L"HFov",         130, "%.0f" },
-  { "Anticrenelage FXAA",        true,    0,   1, 1,   L"Render", L"FXAA",           1, "" },
+  { "Anticrenelage FXAA",        true,    0,   1, 1,   L"Render", L"FXAA",           0, "" },
   { "FXAA : force",              false,   0,   1, 0.1f,L"Render", L"FXAAStrength", 1.0f, "%.1f" },
   { "FXAA : seuil des bords",    false, 0.05f, 0.5f, 0.05f, L"Render", L"FXAAThreshold", 0.05f, "%.2f" },
   { "Nettete",                   false,   0,   1, 0.1f,L"Render", L"FXAASharpen",  1.0f, "%.1f" },
@@ -41,25 +41,25 @@ static Row g_rows[N_ROWS] = {
   { "Rotation : cran (deg)",     false,  15,  90, 15,  L"Input",  L"SnapDeg",       45, "%.0f" },
   { "Le corps suit la tete (deplacement reel)", true, 0, 1, 1, L"Input", L"RoomScale",   1, "" },
   { "Suivi du corps : marge (cm)",   false,   5,  40, 1,   L"Input",  L"RoomDeadzone",  12, "%.0f" },
-  { "Nue gauche : rotation X",       false,-180, 180, 5,   L"Hand",   L"BareRollL",     -55, "%.0f" },
+  { "Nue gauche : rotation X",       false,-180, 180, 5,   L"Hand",   L"BareRollL",     -70, "%.0f" },
   { "Nue gauche : rotation Y",      false,-180, 180, 5,   L"Hand",   L"BarePitchL",    -5, "%.0f" },
   { "Nue gauche : rotation Z",        false,-180, 180, 5,   L"Hand",   L"BareYawL",       20, "%.0f" },
-  { "Nue droite : rotation X",       false,-180, 180, 5,   L"Hand",   L"BareRollR",    -35, "%.0f" },
-  { "Nue droite : rotation Y",      false,-180, 180, 5,   L"Hand",   L"BarePitchR",    30, "%.0f" },
-  { "Nue droite : rotation Z",        false,-180, 180, 5,   L"Hand",   L"BareYawR",       170, "%.0f" },
+  { "Nue droite : rotation X",       false,-180, 180, 5,   L"Hand",   L"BareRollR",    120, "%.0f" },
+  { "Nue droite : rotation Y",      false,-180, 180, 5,   L"Hand",   L"BarePitchR",    170, "%.0f" },
+  { "Nue droite : rotation Z",        false,-180, 180, 5,   L"Hand",   L"BareYawR",       -20, "%.0f" },
   { "Armee gauche : rotation X",     false,-180, 180, 5,   L"Hand",   L"ArmedRollL",     -55, "%.0f" },
   { "Armee gauche : rotation Y",    false,-180, 180, 5,   L"Hand",   L"ArmedPitchL",    -5, "%.0f" },
   { "Armee gauche : rotation Z",      false,-180, 180, 5,   L"Hand",   L"ArmedYawL",      20, "%.0f" },
-  { "Armee droite : rotation X",     false,-180, 180, 5,   L"Hand",   L"ArmedRollR",     -65, "%.0f" },
+  { "Armee droite : rotation X",     false,-180, 180, 5,   L"Hand",   L"ArmedRollR",     -75, "%.0f" },
   { "Armee droite : rotation Y",    false,-180, 180, 5,   L"Hand",   L"ArmedPitchR",    20, "%.0f" },
   { "Armee droite : rotation Z",      false,-180, 180, 5,   L"Hand",   L"ArmedYawR",      145, "%.0f" },
   { "Rotation X",                    false,-180, 180, 5,   L"Bow",    L"HoldRotX",       0, "%.0f" },
   { "Rotation Y",                    false,-180, 180, 5,   L"Bow",    L"HoldRotY",       30, "%.0f" },
   { "Rotation Z",                    false,-180, 180, 5,   L"Bow",    L"HoldRotZ",       0, "%.0f" },
-  { "Arc tire : rotation X",         false,-180, 180, 5,   L"Bow",    L"DrawRotX",       -10, "%.0f" },
-  { "Arc tire : rotation Y",         false,-180, 180, 5,   L"Bow",    L"DrawRotY",       30, "%.0f" },
+  { "Arc tire : rotation X",         false,-180, 180, 5,   L"Bow",    L"DrawRotX",       0, "%.0f" },
+  { "Arc tire : rotation Y",         false,-180, 180, 5,   L"Bow",    L"DrawRotY",       35, "%.0f" },
   { "Arc tire : rotation Z",         false,-180, 180, 5,   L"Bow",    L"DrawRotZ",       0, "%.0f" },
-  { "Corde : recul sur la fleche (cm)", false, -40, 40, 1, L"Bow",   L"NockBack",       0, "%.0f" },
+  { "Corde : recul sur la fleche (cm)", false, -40, 40, 1, L"Bow",   L"NockBack",       -4, "%.0f" },
   { "Corde : main droite -> fleche (cm)", false, -20, 20, 0.5f, L"Bow", L"HandGap",      10, "%.1f" },
   { "Position X (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosX",           -0.5, "%.1f" },
   { "Position Y (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosY",           -0.5, "%.1f" },
@@ -79,14 +79,14 @@ static Row g_rows[N_ROWS] = {
   { "Attaque lourde : vibrations",   true,    0,   1, 1,   L"Sword", L"HeavyHaptics",   1, "" },
   { "Barre HUD (remplacee par la lame)",  true,    0,   1, 1,   L"Sword", L"HeavyBar",       0, "" },
   { "Arc : halo et vibrations",      true,    0,   1, 1,   L"Bow",   L"DrawFeedback",   1, "" },
-  { "Arc : temps de tension (s)",    false, 0.3f,  6, 0.1f, L"Bow",   L"DrawTime",       4.0f, "%.1f" },
+  { "Arc : temps de tension (s)",    false, 0.3f,  6, 0.1f, L"Bow",   L"DrawTime",       2.2f, "%.1f" },
   { "Arc : jauge de charge (HUD)",   true,    0,   1, 1,   L"Bow",   L"DrawGauge",      1, "" },
   { "Vibrations : intensite",        false,   0,   2, 0.1f, L"Feel",  L"HapticGain",     1.0f, "%.1f" },
   { "Alertes PV / mana",             true,    0,   1, 1,   L"Feel",  L"Alerts",         1, "" },
   { "Alerte PV bas (%)",             false,   5,  60, 5,   L"Feel",  L"LowHpPct",      25, "%.0f" },
   { "Alerte mana basse (%)",         false,   5,  60, 5,   L"Feel",  L"LowManaPct",    20, "%.0f" },
   { "Upscaling FSR",                 true,    0,   1, 1,   L"Render", L"FSR",           1, "" },
-  { "FSR : agrandissement (x)",      false,   1, 2.5f, 0.1f, L"Render", L"FSRScale",    1.3f, "%.1f" },
+  { "FSR : agrandissement (x)",      false,   1, 2.5f, 0.1f, L"Render", L"FSRScale",    1.5f, "%.1f" },
   { "FSR : nettete",                 false,   0,   1, 0.1f, L"Render", L"FSRSharpness", 1, "%.1f" },
   { "Rendu adapte au casque",        true,    0,   1, 1,   L"Render", L"FitHmd",        1, "" },
   { "Rendu adapte : hauteur (px)",   false, 720, 2880, 40, L"Render", L"FitHeight",  1400, "%.0f" },
@@ -96,19 +96,19 @@ static Row g_rows[N_ROWS] = {
   { "Main gauche arc tendu : rotation X", false,-180, 180, 5, L"DrawHand", L"RotXL", 0, "%.0f" },
   { "Main gauche arc tendu : rotation Y", false,-180, 180, 5, L"DrawHand", L"RotYL", 0, "%.0f" },
   { "Main gauche arc tendu : rotation Z", false,-180, 180, 5, L"DrawHand", L"RotZL", 0, "%.0f" },
-  { "Main droite arc tendu : position X (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosXR", 4.5, "%.1f" },
+  { "Main droite arc tendu : position X (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosXR", 7, "%.1f" },
   { "Main droite arc tendu : position Y (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosYR", -5, "%.1f" },
-  { "Main droite arc tendu : position Z (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosZR", -6, "%.1f" },
+  { "Main droite arc tendu : position Z (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosZR", -5, "%.1f" },
   { "Main droite arc tendu : rotation X", false,-180, 180, 5, L"DrawHand", L"RotXR", 0, "%.0f" },
   { "Main droite arc tendu : rotation Y", false,-180, 180, 5, L"DrawHand", L"RotYR", 0, "%.0f" },
-  { "Main droite arc tendu : rotation Z", false,-180, 180, 5, L"DrawHand", L"RotZR", 0, "%.0f" },
+  { "Main droite arc tendu : rotation Z", false,-180, 180, 5, L"DrawHand", L"RotZR", -20, "%.0f" },
   { "Doigts : animation (grip / gachette)", true, 0, 1, 1, L"Fingers", L"Enabled", 1, "" },
   { "Doigts : inverser le sens de flexion", true, 0, 1, 1, L"Fingers", L"Invert", 0, "" },
   { "Doigts : amplitude (%)",        false,  40, 120, 10,  L"Fingers", L"Amplitude", 100, "%.0f" },
-  { "Rotation X",                    false,-180, 180, 5,   L"Sword",  L"RotX",          0, "%.0f" },
+  { "Rotation X",                    false,-180, 180, 5,   L"Sword",  L"RotX",          15, "%.0f" },
   { "Rotation Y",                    false,-180, 180, 5,   L"Sword",  L"RotY",          0, "%.0f" },
   { "Rotation Z",                    false,-180, 180, 5,   L"Sword",  L"RotZ",          0, "%.0f" },
-  { "Position X (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosX",          0, "%.1f" },
+  { "Position X (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosX",          1, "%.1f" },
   { "Position Y (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosY",          0, "%.1f" },
   { "Position Z (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosZ",          0, "%.1f" },
   { "Bras : ajustement (%)",         false,  70, 140, 2,   L"Calib",  L"Adjust",      100, "%.0f" },
@@ -116,28 +116,29 @@ static Row g_rows[N_ROWS] = {
   { "Epaules : sous les yeux (cm)",  false,   0,  35, 1,   L"Calib",  L"ShoulderDrop", 15, "%.0f" },
   { "Modele 3D : taille (%)",        false,  50, 130, 1,   L"Calib",  L"ModelScale",  100, "%.0f" },
   { "Epaules : recul avec arme (cm)", false, -10, 30, 1,   L"Calib",  L"ShoulderBackWpn", 0, "%.0f" },
+  { "Sort a l'arret : recul du corps (cm)", false, -10, 40, 2, L"Calib",  L"SpellBodyBack",   12, "%.0f" },
   { "Masquer les bras du viewmodel (arme)", true, 0, 1, 1, L"Calib", L"HideWeaponArms", 0, "" },
   { "Rotation fluide (au lieu des crans)", true, 0, 1, 1, L"Input", L"SmoothTurn",   0, "" },
   { "Rotation fluide : vitesse (deg/s)", false, 30, 270, 15, L"Input", L"TurnSpeed",   120, "%.0f" },
   { "Vignette de confort",           true,    0,   1, 1,   L"Comfort", L"Vignette",      0, "" },
   { "Vignette : force",              false, 0.2f,  1, 0.1f, L"Comfort", L"VignetteStrength", 0.8f, "%.1f" },
-  { "Vignette : fermeture",          false, 0.2f,  1, 0.1f, L"Comfort", L"VignetteClose", 0.7f, "%.1f" },
+  { "Vignette : fermeture",          false, 0.2f,  1, 0.1f, L"Comfort", L"VignetteClose", 0.6f, "%.1f" },
   { "Filtrage anisotrope des textures (x)", false, 1, 16, 1, L"Render", L"Aniso", 16, "%.0f" },
   { "Textures lointaines : nettete (biais)", false, -1.5f, 0, 0.1f, L"Render", L"MipBias", -0.5f, "%.1f" },
-  { "Afficher les FPS (haut a droite)", true, 0, 1, 1, L"Render", L"ShowFps", 0, "" },
+  { "Afficher les FPS (haut a droite)", true, 0, 1, 1, L"Render", L"ShowFps", 1, "" },
   { "Fleche : decalage lateral (cm)",   false, -30, 30, 1, L"Bow", L"ArrowOffX", 0, "%.0f" },
   { "Fleche : decalage avant/arriere (cm)", false, -30, 30, 1, L"Bow", L"ArrowOffY", 0, "%.0f" },
-  { "Fleche : hauteur de depart (cm)",  false, -30, 30, 1, L"Bow", L"ArrowOffZ", 3, "%.0f" },
-  { "Fleche : inclinaison du tir (deg, + = vers le haut)", false, -15, 15, 0.5f, L"Bow", L"ArrowPitch", 0, "%.1f" },
-  { "Jauge : decalage lateral (cm)", false, -15, 15, 0.5f, L"Bow", L"GaugeX", 3, "%.1f" },
+  { "Fleche : hauteur de depart (cm)",  false, -30, 30, 1, L"Bow", L"ArrowOffZ", 0, "%.0f" },
+  { "Fleche : inclinaison du tir (deg, + = vers le haut)", false, -15, 15, 0.5f, L"Bow", L"ArrowPitch", 3, "%.1f" },
+  { "Jauge : decalage lateral (cm)", false, -15, 15, 0.5f, L"Bow", L"GaugeX", -1, "%.1f" },
   { "Jauge : hauteur du bas (cm)", false, -10, 40, 1, L"Bow", L"GaugeY", 8, "%.0f" },
-  { "Jauge : longueur (cm)", false, 10, 50, 1, L"Bow", L"GaugeLen", 30, "%.0f" },
-  { "Jauge : profondeur (cm, + = vers vous)", false, -20, 20, 0.5f, L"Bow", L"GaugeZ", 0, "%.1f" },
+  { "Jauge : longueur (cm)", false, 10, 50, 1, L"Bow", L"GaugeLen", 16, "%.0f" },
+  { "Jauge : profondeur (cm, + = vers vous)", false, -20, 20, 0.5f, L"Bow", L"GaugeZ", 5, "%.1f" },
   { "Jauge : rotation X (deg)", false, -180, 180, 1, L"Bow", L"GaugeRX", 0, "%.0f" },
   { "Jauge : rotation Y (deg)", false, -180, 180, 1, L"Bow", L"GaugeRY", 0, "%.0f" },
   { "Jauge : rotation Z (deg)", false, -180, 180, 1, L"Bow", L"GaugeRZ", 0, "%.0f" },
   { "Lame : barre de charge et parade", true, 0, 1, 1, L"Sword", L"BladeBar", 1, "" },
-  { "Coups : direction selon le geste", true, 0, 1, 1, L"Sword", L"DirKeys", 1, "" },
+  { "Coups : direction selon le geste", true, 0, 1, 1, L"Sword", L"DirKeys", 0, "" },
   { "Jauge epee : position X (cm)", false, -15, 15, 0.5f, L"Sword", L"GaugeX", 2.5f, "%.1f" },
   { "Jauge epee : position Y (cm)", false, -15, 15, 0.5f, L"Sword", L"GaugeY", -6, "%.1f" },
   { "Jauge epee : position Z (cm)", false, -20, 15, 0.5f, L"Sword", L"GaugeZ", -8, "%.1f" },
@@ -146,21 +147,21 @@ static Row g_rows[N_ROWS] = {
   { "Jauge epee : rotation Z (deg)", false, -180, 180, 1, L"Sword", L"GaugeRZ", 0, "%.0f" },
   { "Jauge epee : taille (cm)", false, 3, 20, 0.5f, L"Sword", L"GaugeSize", 8, "%.1f" },
   { "Attaque lourde : animation complete du jeu", true, 0, 1, 1, L"Sword", L"HeavyAnim", 1, "" },
-#define DMVR_WPN_ROWS(sec) \
-  { "Position X (cm)", false, -25, 25, 0.5f, sec, L"PosX", 0, "%.1f" }, \
-  { "Position Y (cm)", false, -25, 25, 0.5f, sec, L"PosY", 0, "%.1f" }, \
-  { "Position Z (cm)", false, -25, 25, 0.5f, sec, L"PosZ", 0, "%.1f" }, \
-  { "Rotation X",      false,-180, 180, 5,   sec, L"RotX", 0, "%.0f" }, \
-  { "Rotation Y",      false,-180, 180, 5,   sec, L"RotY", 0, "%.0f" }, \
-  { "Rotation Z",      false,-180, 180, 5,   sec, L"RotZ", 0, "%.0f" },
-  DMVR_WPN_ROWS(L"Dagger")
-  DMVR_WPN_ROWS(L"Staff")
-  DMVR_WPN_ROWS(L"Shield")
-  DMVR_WPN_ROWS(L"DaggerL")
-  { "Reglages avances",              true,    0,   1, 1,   L"Menu",   L"Advanced",       0, "" },
+#define DMVR_WPN_ROWS(sec, px, py, pz, rx, ry, rz) \
+  { "Position X (cm)", false, -25, 25, 0.5f, sec, L"PosX", px, "%.1f" }, \
+  { "Position Y (cm)", false, -25, 25, 0.5f, sec, L"PosY", py, "%.1f" }, \
+  { "Position Z (cm)", false, -25, 25, 0.5f, sec, L"PosZ", pz, "%.1f" }, \
+  { "Rotation X",      false,-180, 180, 5,   sec, L"RotX", rx, "%.0f" }, \
+  { "Rotation Y",      false,-180, 180, 5,   sec, L"RotY", ry, "%.0f" }, \
+  { "Rotation Z",      false,-180, 180, 5,   sec, L"RotZ", rz, "%.0f" },
+  DMVR_WPN_ROWS(L"Dagger", 0.5, 0, 0.5, 10, 5, 0)
+  DMVR_WPN_ROWS(L"Staff", 0, -3.5, 0, 0, 0, 0)
+  DMVR_WPN_ROWS(L"Shield", 0, 0, 0, 0, 0, 0)
+  DMVR_WPN_ROWS(L"DaggerL", -1, 0, -0.5, 15, 0, 0)
+  { "Reglages avances",              true,    0,   1, 1,   L"Menu",   L"Advanced",       1, "" },
   { "Parade : jusqu'a (cm sous les yeux)", false, 15, 70, 5, L"Shield", L"ParryBelow", 40, "%.0f" },
   { "Depart depuis la main droite", true, 0, 1, 1, L"Spell", L"FromHand", 1, "" },
-  { "Avant (cm)",       false, -30, 60, 2, L"Spell", L"Forward", 10, "%.0f" },
+  { "Avant (cm)",       false, -30, 60, 2, L"Spell", L"Forward", 0, "%.0f" },
   { "Droite (cm)",      false, -30, 30, 1, L"Spell", L"Right", 0, "%.0f" },
   { "Haut (cm)",        false, -30, 30, 1, L"Spell", L"Up", 0, "%.0f" },
   { "Inclinaison vers le haut (deg)", false, -30, 30, 1, L"Spell", L"Pitch", 0, "%.0f" },
@@ -177,11 +178,12 @@ static Row g_rows[N_ROWS] = {
 static bool Basic(int r) {
   if ((r >= SWORD0 && r < SWORDP + 3) || (r >= WPN0 && r < WPN0 + 24) || (r >= SPL0 && r < SPL0 + 4) || (r >= WGT0 && r < WGT0 + 6) || (r >= BOW0 && r < BOW0 + 3) || (r >= BOWPOS && r < BOWPOS + 3)) return true;
   static const int k[] = { FXAA, FXSHARP, HUDDIST, HUDW, HUDAIM, HUDGAME, MENUDIST, MENUW, SNAP, ROOM, COMF0, COMF0 + 1, COMF0 + 2, COMF0 + 3, COMF0 + 4,
-                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB };
+                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB, SPELLB };
   for (int v : k) if (v == r) return true;
   return false;
 }
 static bool Shown(int r) { return g_rows[ADV].val > 0.5f || Basic(r); }
+static float g_def[N_ROWS];   // valeurs livrees avec le mod (bouton « Defaut »)
 static_assert(sizeof(g_rows) / sizeof(g_rows[0]) == N_ROWS, "table des reglages != enum");
 static std::wstring g_ini;
 static bool g_calReq = false, g_calDirty = true; static int g_calTrig = 0; static float g_calAspect = 0.5625f; static int g_calState = 0, g_calHint = 0, g_calPct = 0; static float g_calCm = 0.f, g_reach = 0.f, g_height = 0.f; static bool g_standing = true;
@@ -211,7 +213,7 @@ static const Group g_groups[] = {
 
   { "Jauges PV / mana",           2, 2, { { "Position et taille", WRIST0, 4, false }, { "Rotation", WRIST0 + 4, 3, true } }, true, false },
 
-  { "Taille et bras : ajustements", 2, 1, { { nullptr, ARM0, 6, false } }, false, false },
+  { "Taille et bras : ajustements", 2, 1, { { nullptr, ARM0, 7, false } }, false, false },
   { "Epee, hache, masse",         3, 2, { { "Position dans la main", SWORDP, 3, true }, { "Rotation dans la main", SWORD0, 3, true } }, true, false },
   { "Dague droite",               3, 2, { { "Position dans la main", WPN0, 3, true }, { "Rotation dans la main", WPN0 + 3, 3, true } }, true, false },
   { "Dague gauche",               3, 2, { { "Position dans la main", WPN0 + 18, 3, true }, { "Rotation dans la main", WPN0 + 21, 3, true } }, true, false },
@@ -334,6 +336,7 @@ static RECT TrackRect(int y) { return RECT{ 118, y + 60, kRx - 74, y + 70 }; }
 static RECT SliderHit(int y) { return RECT{ 108, y + 42, kRx - 64, y + kSlideH - 4 }; }
 static RECT ToggleRect(int y) { return RECT{ kRx - 136, y + 10, kRx, y + kRowH - 10 }; }
 static RECT ResetRect(int y) { return RECT{ kRx - 230, y + 12, kRx, y + kRstH - 8 }; }
+static RECT DefRect(int y) { return RECT{ kRx - 412, y + 12, kRx - 242, y + kRstH - 8 }; }
 static RECT TexInstRect(int y) { return RECT{ 40, y + kTexH - 74, 440, y + kTexH - 12 }; }
 static RECT NewsGoRect(int y) { return RECT{ 40, y + 250, UI_W - 40, y + 312 }; }
 static RECT NewsWebRect(int y) { return RECT{ 40, y + 322, UI_W - 40, y + 384 }; }
@@ -345,7 +348,7 @@ static RECT TexOnRect(int y) { return RECT{ 460, y + kTexH - 74, UI_W - 40, y + 
 static bool In(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
 // Cible pointee : genre + parametres
-enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB, K_CHEAT };
+enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB, K_CHEAT, K_DEFAULT };
 struct Hit { int k = K_NONE, a = -1, b = -1; bool operator==(const Hit& o) const { return k == o.k && a == o.a && b == o.b; } };
 static Hit g_hover;
 
@@ -402,6 +405,7 @@ static void Apply() {
   View_SetShoulderDrop(g_rows[SHOULD].val);
   View_SetModelScale(g_rows[EYEOFF].val * 0.01f);
   View_SetShoulderBackWeapon(g_rows[WBACK].val);
+  View_SetSpellBodyBack(g_rows[SPELLB].val);
   View_SetHideWeaponArms(g_rows[HIDEARMS].val > 0.5f);
   View_SetUserReach(g_reach);
   View_SetUserEye(g_rows[ADAPT].val > 0.5f && g_standing && g_height > 0.5f ? g_height - 0.11f : 0.f);
@@ -415,14 +419,11 @@ void Ui_Init(const wchar_t* iniPath) {
   g_ini = iniPath;
   Tex_Init(iniPath);
   { wchar_t b[32] = {}; GetPrivateProfileStringW(L"Calib", L"Reach", L"", b, 32, iniPath); if (b[0]) g_reach = (float)_wtof(b); GetPrivateProfileStringW(L"Calib", L"Height", L"", b, 32, iniPath); g_height = b[0] ? (float)_wtof(b) : 0.f; g_standing = GetPrivateProfileIntW(L"Calib", L"Standing", 1, iniPath) != 0; }
+  for (int i = 0; i < N_ROWS; ++i) g_def[i] = g_rows[i].val;   // avant la lecture du .ini
   for (int i = 0; i < N_ROWS; ++i) {
     wchar_t b[32] = {}; GetPrivateProfileStringW(g_rows[i].sec, g_rows[i].key, L"", b, 32, g_ini.c_str());
     if (b[0]) g_rows[i].val = (float)_wtof(b);
-    else {   // dagues : elles utilisaient jusqu'ici les reglages de l'epee, on les reprend
-      if (i >= WPN0 && i < WPN0 + 6) g_rows[i].val = g_rows[i < WPN0 + 3 ? SWORDP + (i - WPN0) : SWORD0 + (i - WPN0 - 3)].val;
-      if (i >= WPN0 + 18 && i < WPN0 + 24) g_rows[i].val = g_rows[i - 18].val;   // dague gauche : part des reglages deja faits pour les dagues
-      Save(i);
-    }
+    else Save(i);
   }
   Apply();
 }
@@ -464,7 +465,7 @@ static Hit HitTest(float u, float v) {
     else if (it.type == IT_CALIB) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CALIB; return h; } }
     else if (it.type == IT_CHEAT) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CHEAT; return h; } }
     else if (it.type == IT_HDR) { if (In(RECT{ 16, yy + 3, kIR, yy + kRowH - 3 }, x, y)) { h.k = K_HDR; h.a = it.idx; return h; } }
-    else if (it.type == IT_NOTE) { if (In(ResetRect(yy), x, y)) { h.k = K_RESET; h.a = it.idx; return h; } }
+    else if (it.type == IT_NOTE) { if (In(ResetRect(yy), x, y)) { h.k = K_RESET; h.a = it.idx; return h; } if (In(DefRect(yy), x, y)) { h.k = K_DEFAULT; h.a = it.idx; return h; } }
     else if (it.type == IT_TEX) {
       if (In(TexInstRect(yy), x, y)) { h.k = K_TEXINST; return h; }
       if (In(TexOnRect(yy), x, y)) { h.k = K_TEXON; return h; }
@@ -517,6 +518,10 @@ void Ui_Click(float u, float v) {
     const Group& G = g_groups[h.a >> 2]; const GSeg& S = G.seg[h.a & 3];
     for (int i = 0; i < S.count; ++i) { g_rows[S.first + i].val = 0.f; Save(S.first + i); }
     Apply(); g_dirty = true; Log("UI: %s (%s) : axes remis a 0", G.title, S.sub ? S.sub : ""); return; }
+  case K_DEFAULT: {
+    const Group& G = g_groups[h.a >> 2]; const GSeg& S = G.seg[h.a & 3];
+    for (int i = 0; i < S.count; ++i) { g_rows[S.first + i].val = g_def[S.first + i]; Save(S.first + i); }
+    Apply(); g_dirty = true; Log("UI: %s (%s) : valeurs par defaut", G.title, S.sub ? S.sub : ""); return; }
   case K_ROW: {
     Row& R = g_rows[h.a];
     if (R.toggle) R.val = R.val > 0.5f ? 0.f : 1.f;
@@ -720,9 +725,11 @@ bool Ui_Render(UINT32* px) {
       Box(dc, RECT{ 44 + sz.cx + 14, y + kSubH / 2 + 2, kRx, y + kSubH / 2 + 3 }, Ref(SILVER_LO));
       SelectObject(dc, fL);
     } else if (it.type == IT_NOTE) {   // remise a 0 des axes d'une partie
-      RECT rb = ResetRect(y); bool h = g_hover.k == K_RESET && g_hover.a == it.idx;
+      RECT rb = ResetRect(y), db = DefRect(y); bool h = g_hover.k == K_RESET && g_hover.a == it.idx, hd = g_hover.k == K_DEFAULT && g_hover.a == it.idx;
       SelectObject(dc, fS);
-      Txt(dc, "Axes a calibrer : remettre a 0 d'abord", RECT{ 44, y, rb.left - 10, y + kRstH }, DT_LEFT, Ref(TEXT_DIM));
+      Txt(dc, "Reinitialiser :", RECT{ 44, y, db.left - 10, y + kRstH }, DT_LEFT, Ref(TEXT_DIM));
+      RRect(dc, db, 12, Ref(hd ? CELL_USED : PANEL_ROW), Ref(hd ? CYAN_HI : SILVER_LO), 2);
+      Txt(dc, "Par defaut", db, DT_CENTER, hd ? cHi : cText);
       RRect(dc, rb, 12, Ref(h ? CELL_USED : PANEL_ROW), Ref(h ? CYAN_HI : SILVER_LO), 2);
       Txt(dc, "Remettre a 0", rb, DT_CENTER, h ? cHi : cText);
       SelectObject(dc, fL);

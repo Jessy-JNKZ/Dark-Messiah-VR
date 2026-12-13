@@ -83,6 +83,59 @@
 
 ---
 
+## 🧭 Mod interface
+
+Elements drawn by the mod (rendered outside the game, with example values). The in-game text is in French.
+
+### HUD
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/hud/bow-lens.png" alt="Bow aiming lens"><br><sub>Bow aiming lens</sub></td>
+    <td align="center" width="33%"><img src="images/hud/health-mana-ring.png" alt="Health / mana ring"><br><sub>Health / mana ring</sub></td>
+    <td align="center" width="33%"><img src="images/hud/belt-wheel.png" alt="Item belt wheel"><br><sub>Item belt wheel</sub></td>
+  </tr>
+</table>
+
+### Body calibration
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/calibration-loading.png" alt="Loading"><br><sub>Loading</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-posture.png" alt="Standing or seated"><br><sub>Standing or seated</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-pose.png" alt="Arms out"><br><sub>Arms out</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/calibration-measure.png" alt="Measuring"><br><sub>Measuring</sub></td>
+    <td align="center" width="33%"><img src="images/interface/calibration-done.png" alt="Result"><br><sub>Result</sub></td>
+  </tr>
+</table>
+
+### VR settings panel
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/menu-news.png" alt="News"><br><sub>News</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-display.png" alt="Display"><br><sub>Display</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-hands.png" alt="Hands"><br><sub>Hands</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/menu-weapons.png" alt="Weapons"><br><sub>Weapons</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-spells.png" alt="Spells"><br><sub>Spells</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-controls.png" alt="Controls"><br><sub>Controls</sub></td>
+  </tr>
+</table>
+
+### Latest changes
+
+- Aiming lens by touching the left trigger with the bow drawn
+- Walk: double-click the left stick (toggle)
+- "Default" button next to "Reset to 0"
+- The game's weapon and spell draw animations are kept
+- Fixes: trembling weapons, hands stuck after the long sword, body too far forward with a spell
+
+---
+
 ## 📊 Progress to version 1.0
 
 ```

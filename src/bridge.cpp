@@ -4,6 +4,9 @@
 #include "log.h"
 #include "xr.h"
 #include "view.h"
+#include "input.h"
+#include "trace.h"
+#include "lens.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <dxgi.h>
@@ -639,6 +642,72 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
 static bool g_inStereo = false;
 bool Bridge_GetSize(UINT* w, UINT* h) { if (!g_w || !g_h) return false; *w = g_w; *h = g_h; return true; }
 bool Bridge_InStereo() { return g_inStereo; }
+static bool g_lensOff = true;
+// ---- Loupe de l'arc : un disque agrandi autour du point vise, dessine dans l'image de chaque oeil (le reste de la vue ne change pas) ----
+static void DrawLens(int eye, const StereoEye& se, const D3DLOCKED_RECT& bits) {
+  static float target[3] = {}; static bool haveTarget = false;
+  if (eye == 0) {   // un seul point vise pour les deux yeux
+    float o[3], d[3];
+    haveTarget = Input_Zoom() && Xr_LensRay(o, d);
+    if (haveTarget) for (int i = 0; i < 3; ++i) target[i] = o[i] + d[i] * 20.f;   // 20 m : la direction prise par la fleche au loin
+  }
+  if (!haveTarget) { g_lensOff = true; return; }
+  // point vise dans le repere de l'oeil (rotation inverse)
+  const float v[3] = { target[0]-se.pos[0], target[1]-se.pos[1], target[2]-se.pos[2] };
+  const float qx = -se.quat[0], qy = -se.quat[1], qz = -se.quat[2], qw = se.quat[3];
+  const float tx = 2.f*(qy*v[2] - qz*v[1]), ty = 2.f*(qz*v[0] - qx*v[2]), tz = 2.f*(qx*v[1] - qy*v[0]);
+  const float cx3 = v[0] + qw*tx + qy*tz - qz*ty, cy3 = v[1] + qw*ty + qz*tx - qx*tz, cz3 = v[2] + qw*tz + qx*ty - qy*tx;
+  if (cz3 > -0.5f) return;   // derriere
+  const int W = (int)g_w, H = (int)g_h;
+  const float cx = (0.5f + 0.5f * (cx3 / -cz3) / tanf(se.hh)) * W, cy = (0.5f - 0.5f * (cy3 / -cz3) / tanf(se.hv)) * H;
+  const float kPower = 2.5f;                                                 // grossissement
+  const float R = tanf(9.5f * 0.0174533f) / tanf(se.hh) * 0.5f * W;          // rayon du verre : 9,5 degres
+  static std::vector<unsigned char> frame; static int S = 0; static float frameR = 0.f;   // monture, redessinee si la taille change
+  if (fabsf(R - frameR) > 0.5f) { frameR = R; S = lens::Frame(R, frame); }
+  const int left = (int)floorf(cx - S * 0.5f + 0.5f), top = (int)floorf(cy - S * 0.5f + 0.5f);
+  // L'image grossie vient de l'oeil DROIT pour les deux yeux : vu de l'oeil gauche, l'arc et le bras passent devant la cible.
+  // (l'oeil gauche, traite avant le droit, reprend celle de la paire precedente)
+  static std::vector<unsigned char> glass; static int Gs = 0; static bool glassOk = false;
+  const int need = (int)ceilf(R) * 2 + 2;
+  if (need != Gs || g_lensOff) { Gs = need; glass.assign((size_t)Gs * Gs * 3, 0); glassOk = false; g_lensOff = false; }   // reouverture : pas d'ancienne image
+  const unsigned char* src = (const unsigned char*)bits.pBits;
+  if (eye == 1) {
+    for (int gy = 0; gy < Gs; ++gy) for (int gx = 0; gx < Gs; ++gx) {
+      const float sx = fminf(fmaxf(cx + (gx + 0.5f - Gs * 0.5f) / kPower - 0.5f, 0.f), (float)(W - 2));
+      const float sy = fminf(fmaxf(cy + (gy + 0.5f - Gs * 0.5f) / kPower - 0.5f, 0.f), (float)(H - 2));
+      const int ix = (int)sx, iy = (int)sy; const float ax = sx - ix, ay = sy - iy;
+      const unsigned char* p = src + (size_t)iy * bits.Pitch + ix*4; const unsigned char* q = p + bits.Pitch;
+      unsigned char* g = &glass[((size_t)gy * Gs + gx) * 3];
+      for (int c = 0; c < 3; ++c) g[c] = (unsigned char)((p[c]*(1.f-ax) + p[c+4]*ax) * (1.f-ay) + (q[c]*(1.f-ax) + q[c+4]*ax) * ay + 0.5f);
+    }
+    glassOk = true;
+  }
+  if (!glassOk) return;
+  const int x0 = left > 0 ? left : 0, x1 = left + S < W ? left + S : W;
+  const int y0 = top > 0 ? top : 0, y1 = top + S < H ? top + S : H;
+  if (x1 <= x0 || y1 <= y0) return;
+  static std::vector<unsigned char> buf; buf.resize((size_t)(x1-x0) * (y1-y0) * 4);
+  for (int y = y0; y < y1; ++y) {
+    const unsigned char* row = src + (size_t)y * bits.Pitch;
+    unsigned char* d = buf.data() + (size_t)(y-y0) * (x1-x0) * 4;
+    for (int x = x0; x < x1; ++x, d += 4) {
+      const float dx = x - left + 0.5f - S * 0.5f, dy = y - top + 0.5f - S * 0.5f;
+      const unsigned char* o = &frame[((size_t)(y - top) * S + (x - left)) * 4];
+      unsigned char under[3] = { row[x*4], row[x*4+1], row[x*4+2] };
+      if (o[3] != 255 && dx*dx + dy*dy < R*R) {   // dans le verre : image grossie autour du point vise
+        int gx = (int)floorf(dx + Gs * 0.5f), gy = (int)floorf(dy + Gs * 0.5f);
+        gx = gx < 0 ? 0 : (gx >= Gs ? Gs - 1 : gx); gy = gy < 0 ? 0 : (gy >= Gs ? Gs - 1 : gy);
+        const unsigned char* g = &glass[((size_t)gy * Gs + gx) * 3];
+        under[0] = g[0]; under[1] = g[1]; under[2] = g[2];
+      }
+      for (int c = 0; c < 3; ++c) { const int v = o[c] + (under[c] * (255 - o[3]) + 127) / 255; d[c] = (unsigned char)(v > 255 ? 255 : v); }
+      d[3] = 255;
+    }
+  }
+  const D3D11_BOX box = { (UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1 };
+  g_ctx->UpdateSubresource(g_eyeTex[eye].Get(), 0, &box, buf.data(), (UINT)(x1-x0) * 4, 0);
+}
+
 void Bridge_OnFrame(IDirect3DDevice9* dev, bool /*deviceIsEx*/) {
   if (g_failed) return;
   IDirect3DSurface9* bb = nullptr;
@@ -684,6 +753,8 @@ void Bridge_OnFrame(IDirect3DDevice9* dev, bool /*deviceIsEx*/) {
       } else {
         const D3DLOCKED_RECT& eyeBits = pm.split ? l0 : l1;
         g_ctx->UpdateSubresource(g_eyeTex[pm.eye].Get(), 0, nullptr, eyeBits.pBits, (UINT)eyeBits.Pitch, 0);
+        DrawLens(pm.eye, pm.se, eyeBits);
+        if (pm.eye == 0) Trace_Shot(eyeBits.pBits, eyeBits.Pitch, (int)g_w, (int)g_h);
         const bool fx = g_fxaaOk && PostActive();
         if (fx) RunFxaa(pm.eye);
         if (pm.eye == 0) { if (pm.split) UploadHud(l1); g_hudValid = pm.split; }

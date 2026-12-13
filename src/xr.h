@@ -52,6 +52,7 @@ bool Xr_UiPointer(int hand, float* u, float* v);
 void Xr_SetAiming(bool on, int hand = 1, bool line = false);
 // Axe de l'arc (main droite -> main gauche) : origine, direction (repere OpenXR) et quaternion (x,y,z,w) dont l'avant (-Z) suit cet axe.
 bool Xr_BowAim(float o[3], float d[3], float q[4]);
+bool Xr_LensRay(float o[3], float d[3]);   // axe vise par la loupe : la fleche corde tendue, sinon la main qui tient l'arc
 // Active le mode pointage (rayon visible, HUD fixe dans la piece) pour la main donnee.
 void Xr_SetPointing(bool on, int hand, bool menuKind);
 // Menus (demarrage, pause) : distance, largeur (a plat) et incurvation, independantes du HUD.

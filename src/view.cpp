@@ -8,6 +8,7 @@
 #include "xr.h"
 #include "bridge.h"
 #include "log.h"
+#include "trace.h"
 #include <MinHook.h>
 #include <cmath>
 #include <cstring>
@@ -572,7 +573,12 @@ typedef void(__fastcall* PFN_VMCalc)(void*, void*, void*, void*, void*, void*);
 typedef void(__fastcall* PFN_SetVec)(void*, void*, float*);
 static void* g_vmSelfs[4] = {}; static int g_nVmSelfs = 0;
 static bool IsVmSelf(void* e) { for (int i = 0; i < g_nVmSelfs; ++i) if (g_vmSelfs[i] == e) return true; return false; }
-static void AddVmSelf(void* e) { if (!IsVmSelf(e) && g_nVmSelfs < 4) { g_vmSelfs[g_nVmSelfs++] = e; Log("View: viewmodel #%d = %p", g_nVmSelfs, e); } }
+// table tournante : chaque chargement de partie recree les viewmodels, la plus ancienne entree est remplacee
+static void AddVmSelf(void* e) {
+  if (IsVmSelf(e)) return;
+  static int next = 0; const int k = g_nVmSelfs < 4 ? g_nVmSelfs++ : (next++ & 3);
+  g_vmSelfs[k] = e; Log("View: viewmodel #%d = %p", k + 1, e);
+}
 static PFN_VMCalc g_origVMCalc = nullptr;
 static PFN_SetVec g_setOrigin = nullptr, g_setAngles = nullptr;
 static bool g_handOn = true, g_handHooked = false;
@@ -699,11 +705,15 @@ static void RotateBone(float* out, int i, const M3& R, V3f pivot) {   // fait to
 struct ArmDef { int clav = -1; int sh = -1, el = -1, wr = -1, hand = -1, knuckle = -1; int fing[5][4]; bool fingOk = false; mutable int ord[4]; mutable bool ordOk = false; mutable float bendSign = 1.f; int subSh[64]; int nSh = 0; int subEl[64]; int nEl = 0; int subWr[64]; int nWr = 0; };
 struct ModelArms { void* hdr = nullptr; ArmDef arm[2]; bool first = false; };   // first : modele 'first_*' (bras + armes en vue subjective)
 static ModelArms g_models[6]; static int g_nModels = 0;
+static DWORD g_modelUse[6] = {};     // dernier emploi de chaque case : quand la table est pleine, la moins recente est reprise
+static bool g_modelFresh[6] = {};    // case reprise : l'etat memorise pour l'ancien modele doit etre oublie
 static int g_curModel = 0;
 static bool g_hideSpine = false;   // DESACTIVE : reduire SK_Spine_* supprimait le haut du corps du joueur (le torse, visible avant)
 static bool g_resetClav = true, g_dbgNoDetilt = true;   // F12 / F8 : bascules de diagnostic
 static float g_modelScale = 1.f;   // reglage VR : echelle du modele 3D du personnage (hors bras)
 void View_SetModelScale(float s) { g_modelScale = fminf(fmaxf(s, 0.5f), 1.5f); }
+static float g_spellBackCm = 12.f;   // reglage VR : recul du corps avec un sort, a l'arret
+void View_SetSpellBodyBack(float cm) { g_spellBackCm = fminf(fmaxf(cm, -10.f), 40.f); }
 static bool g_freezeTorso = false;   // DESACTIVE : le gel de pose etirait le corps quand la tete tourne (haut fige, bas anime)
 static ArmDef* g_arm = nullptr;   // bras du modele courant (0 = gauche, 1 = droite)
 static bool g_hideFirstSleeves = false;   // masque les manches du modele first (F9 pour basculer)
@@ -863,7 +873,7 @@ static HandRef* HandRefFor(void* key, int hand) {
   HandRef* r = &g_handRefs[g_nHandRefs < 64 ? g_nHandRefs++ : 63]; *r = HandRef(); r->key = key; r->hand = hand; return r;
 }
 // Pose la main (sous-arbre du poignet) : orientation du poignet = Mc * K, os enfants = locaux L (relatifs au poignet).
-static void PoseHand(float* data, const float* orig, const ArmDef& A, const M3& Mc, const M3& G, const M3& B, bool actionHeld, bool update, bool gameAct) {
+static void PoseHand(float* data, const float* orig, const ArmDef& A, const M3& Mc, const M3& G, const M3& B, bool actionHeld, bool update, bool gameAct, const char* bones) {
   float* w = data + A.wr * 12; V3f pw = { w[3], w[7], w[11] };
   M3 Wa = {{{ w[0], w[1], w[2] }, { w[4], w[5], w[6] }, { w[8], w[9], w[10] }}};   // poignet apres IK
   const float* wo = orig + A.wr * 12; V3f po = { wo[3], wo[7], wo[11] };
@@ -879,8 +889,21 @@ static void PoseHand(float* data, const float* orig, const ArmDef& A, const M3& 
     }
   }
   const bool bare = !Input_Armed();
+  if (bare) {   // mains nues : pose de reference du modele (.mdl, mstudiobone::poseToBone), jamais celle d'une animation. La pose
+    // memorisee apres avoir range une arme figeait les mains a moitie fermees quand la partie avait ete chargee arme en main.
+    const float* w = (const float*)(bones + A.wr * 216 + 96);
+    for (int q = 0; q < A.nWr && q < 64; ++q) {
+      const float* c = (const float*)(bones + A.subWr[q] * 216 + 96); float* l = curL[q];
+      float inv[3]; for (int i = 0; i < 3; ++i) inv[i] = -(c[0*4+i]*c[3] + c[1*4+i]*c[7] + c[2*4+i]*c[11]);   // origine de l'os dans le repere du modele
+      for (int r = 0; r < 3; ++r) {
+        for (int k = 0; k < 3; ++k) l[r*4+k] = w[r*4+0]*c[k*4+0] + w[r*4+1]*c[k*4+1] + w[r*4+2]*c[k*4+2];
+        l[r*4+3] = w[r*4+0]*inv[0] + w[r*4+1]*inv[1] + w[r*4+2]*inv[2] + w[r*4+3];
+      }
+    }
+  }
   void* key = bare ? nullptr : (Input_WeaponEntity() ? (void*)Input_WeaponEntity() : (void*)1);
   HandRef* hr = HandRefFor(key, (int)(&A - g_arm) + 2 * g_curModel);   // une reference par main ET par modele de bras (os differents)
+  if (bare) { memcpy(hr->L, curL, sizeof hr->L); hr->ok = true; }
   // detection d'une pose immobile (main au repos) -> reference
   float dk = 0.f, dl = 0.f;
   for (int i = 0; i < 9; ++i) dk = fmaxf(dk, fabsf((&Kc.m[0][0])[i] - hr->cK[i]));
@@ -1110,10 +1133,13 @@ static bool g_hfActive = false; static DWORD g_hfEnd = 0;
 // Lancer d'un objet porte : meme principe (animation d'origine), jusqu'a ce que la main d'origine ne bouge plus (1,5 s au plus).
 static bool g_thActive = false; static DWORD g_thStart = 0;
 void View_StartThrow() { g_thActive = true; g_thStart = GetTickCount(); Log("View: lancer d'objet - animation d'origine du jeu"); }
+// sortie d'une arme ou d'un sort : le jeu joue son animation d'origine (meme fin que le lancer : main revenue au calme, 1,5 s au plus)
+// View_StartThrow sert de base ; l'arc est alors laisse lui aussi au jeu.
+void View_StartDraw() { g_thActive = true; g_thStart = GetTickCount(); Log("View: sortie d'arme/sort - animation d'origine du jeu"); }
 static bool HeavyNative() {
   unsigned seq; bool ch; unsigned long since;
   if (g_hfActive && !Input_HeavyState(&seq, &ch, &since)) { g_hfActive = false; g_hfEnd = GetTickCount(); }
-  if (g_thActive && GetTickCount() - g_thStart > 1500) g_thActive = false;
+  if (g_thActive && GetTickCount() - g_thStart > 1500) { g_thActive = false; g_hfEnd = GetTickCount(); }
   return g_hfActive || g_thActive;
 }
 static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere du viewmodel
@@ -1123,7 +1149,7 @@ static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere d
     if (st != g_thStart) { st = g_thStart; last = p; calm = 0; }
     if (Vl(Vs(p, last)) < 0.15f) { if (!calm) calm = t; } else calm = 0;
     last = p;
-    if (t - g_thStart > 500 && calm && t - calm > 150) { g_thActive = false; Log("View: lancer d'objet - fin de l'animation (%lu ms)", t - g_thStart); }
+    if (t - g_thStart > 500 && calm && t - calm > 150) { g_thActive = false; g_hfEnd = t; Log("View: fin de l'animation d'origine (%lu ms)", t - g_thStart); }
   }
   unsigned seq; bool ch; unsigned long since;
   if (!Input_HeavyState(&seq, &ch, &since)) return;
@@ -1141,7 +1167,7 @@ static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere d
 
 static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow, bool isShield = false, int kind = 0) {
   if (!g_snapOk || !g_snapArms) return;
-  if (!isBow && !isArrow && HeavyNative()) return;
+  if (HeavyNative() && (g_thActive || (!isBow && !isArrow))) return;
   void* hdr = g_getModelPtr(ent, nullptr);
   char* sh = hdr ? *(char**)hdr : nullptr;
   if (!sh) return;
@@ -1178,6 +1204,21 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
     g_shieldTick = nw;
   }
   if (bestBone < 0 || bd > 40.f) return;   // 40 unites (~1 m) : sinon arme au sol / portee par un PNJ
+  // Une arme tenue colle a la main d'origine (3 a 4 unites). Une epee au sol regardee en baissant les yeux passe sous les 40
+  // unites du bras (11 a 57 constates) et sautait devant le torse : il faut avoir ete pres de la main (ou l'avoir ete il y a
+  // moins de 1,5 s, pour les animations et les rotations brusques). Le baton garde de la marge (origine loin de la poignee).
+  if (!isArrow) {
+    float dh = 1e30f;
+    for (int h = 0; h < 2; ++h) { const ArmDef& A = g_snapArms[h]; const int hb = A.hand >= 0 ? A.hand : A.wr; if (A.sh >= 0 && hb >= 0) dh = fminf(dh, Vl(Vs(wp, BonePos(g_snapO, hb)))); }
+    static void* heldEnt[32] = {}; static DWORD heldT[32] = {}; static int heldNext = 0;
+    int k = -1; for (int i = 0; i < 32; ++i) if (heldEnt[i] == ent) k = i;
+    const DWORD nw = GetTickCount();
+    if (dh < (kind == 2 ? 24.f : 10.f)) { if (k < 0) { k = heldNext; heldNext = (heldNext + 1) % 32; heldEnt[k] = ent; } heldT[k] = nw; }
+    else if (k < 0 || nw - heldT[k] > 1500) {
+      static void* said = nullptr; if (said != ent) { said = ent; Log("View: arme %p laissee en place, a %.0f unites de la main (au sol ou portee par un autre)", ent, dh); }
+      return;
+    }
+  }
   if (!isBow && !isArrow && !isShield) {   // epee, dague... : accroche toujours a l'os de la main (l'os le plus proche pouvait etre un doigt ou
                               // l'avant-bras ; pendant les animations du jeu (parade) l'arme tournait alors par rapport a la main)
     const ArmDef& A = g_snapArms[best];
@@ -1245,7 +1286,15 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
   }
   if (!isBow && !isArrow) {   // epee, dague... : position dans la main memorisee par arme, seulement quand elle est immobile et hors action ;
     // ensuite toujours appliquee : les animations du jeu (garde, coups, charge) ne font plus tourner l'arme dans la main.
-    struct Rel { void* ent = nullptr; float rest[12], last[12]; DWORD since = 0; bool ok = false; };
+    struct Rel { void* ent = nullptr; int hand = -1; float rest[12], last[12], calm[12]; DWORD since = 0, idle = 0; float calmDiff = 1e9f; bool ok = false; };
+    // position connue par modele et par main : reprise aussitot par toute nouvelle arme identique
+    struct Known { const char* sh = nullptr; int hand = -1; float rest[12]; };
+    static Known known[16]; static int nKnown = 0, knownNext = 0;
+    Known* kn = nullptr; for (int i = 0; i < nKnown; ++i) if (known[i].sh == sh && known[i].hand == best) kn = &known[i];
+    auto remember = [&](const float* r) {
+      if (!kn) { if (nKnown < 16) kn = &known[nKnown++]; else { kn = &known[knownNext]; knownNext = (knownNext + 1) % 16; } kn->sh = sh; kn->hand = best; }
+      memcpy(kn->rest, r, sizeof kn->rest);
+    };
     static Rel rels[32]; static int nRel = 0, relNext = 0; static DWORD actTick = 0;   // plusieurs armes de melee sont traitees a chaque image
     DWORD now = GetTickCount();
     bool act = Input_GestureHeld() || (g_hfEnd && now - g_hfEnd < 600);
@@ -1254,15 +1303,30 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
     const bool frozen = actTick && now - actTick < 700;
     Rel* re = nullptr;
     for (int i = 0; i < nRel; ++i) if (rels[i].ent == ent) re = &rels[i];
-    if (!re) { if (nRel < 32) re = &rels[nRel++]; else { re = &rels[relNext]; relNext = (relNext + 1) % 32; } *re = Rel(); re->ent = ent; }
+    if (!re) { if (nRel < 32) re = &rels[nRel++]; else { re = &rels[relNext]; relNext = (relNext + 1) % 32; } *re = Rel(); re->ent = ent; re->hand = best; }
+    if (re->hand != best) { *re = Rel(); re->ent = ent; re->hand = best; }   // la memoire d'une main ne vaut pas pour l'autre
     const float* B0 = data; float rel[12];   // O^-1 * B0
     for (int r = 0; r < 3; ++r) {
       for (int c = 0; c < 3; ++c) rel[r*4+c] = O[0*4+r]*B0[0*4+c] + O[1*4+r]*B0[1*4+c] + O[2*4+r]*B0[2*4+c];
       rel[r*4+3] = O[0*4+r]*(B0[3]-O[3]) + O[1*4+r]*(B0[7]-O[7]) + O[2*4+r]*(B0[11]-O[11]);
     }
     float diff = 0.f; for (int k = 0; k < 12; ++k) diff = fmaxf(diff, fabsf(rel[k] - re->last[k]) * ((k & 3) == 3 ? 0.05f : 1.f));
+    // une dague tenue est a quelques unites de sa main ; plus loin, c'est l'animation de sortie (ou l'autre main) : a ne pas memoriser
+    const bool held = kind != 1 || rel[3]*rel[3] + rel[7]*rel[7] + rel[11]*rel[11] < 64.f;
     if (act || re->since == 0 || diff > 0.02f) { memcpy(re->last, rel, sizeof rel); re->since = now; }
-    else if (!frozen && now - re->since > 400) { if (!re->ok) Log("View: arme de melee %p - position dans la main memorisee", ent); memcpy(re->rest, rel, sizeof rel); re->ok = true; }
+    else if (held && !frozen && now - re->since > 400) { if (!re->ok) Log("View: arme de melee %p - position dans la main memorisee", ent); memcpy(re->rest, rel, sizeof rel); re->ok = true; remember(rel); }
+    // La dague gauche bouge sans arret au repos : elle n'etait jamais "immobile", donc jamais memorisee, et se decalait.
+    // On reprend la position connue ; sinon, apres 1,5 s sans action, l'instant le plus calme observe.
+    if (act || frozen) { re->idle = 0; re->calmDiff = 1e9f; }
+    else {
+      if (!re->idle) re->idle = now;
+      if (held && diff < re->calmDiff) { re->calmDiff = diff; memcpy(re->calm, rel, sizeof rel); }
+    }
+    if (!re->ok && kn) { memcpy(re->rest, kn->rest, sizeof rel); re->ok = true; }
+    else if (!re->ok && re->idle && now - re->idle > 1500 && re->calmDiff < 1e8f) {
+      memcpy(re->rest, re->calm, sizeof rel); re->ok = true; remember(re->calm);
+      Log("View: arme de melee %p (main %d) - position prise a l'instant le plus calme", ent, best);
+    }
     if (re->ok) {
       float nb0[12];   // os 0 voulu = O * relRepos
       for (int r = 0; r < 3; ++r) {
@@ -1296,6 +1360,27 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
       const float* B = data; float t[3] = { B[0]*p[0] + B[1]*p[1] + B[2]*p[2], B[4]*p[0] + B[5]*p[1] + B[6]*p[2], B[8]*p[0] + B[9]*p[1] + B[10]*p[2] };
       for (int b = 0; b < nb; ++b) { float* m = data + b*12; m[3] += t[0]; m[7] += t[1]; m[11] += t[2]; }
     }
+  }
+  if (Trace_On()) {   // test : ou est l'arme par rapport a l'os de la main qui la tient (doit rester constant)
+    struct W { void* ent; float off[3]; DWORD next; };
+    static W ws[16]; static int nws = 0, wn = 0;
+    W* w = nullptr; for (int i = 0; i < nws; ++i) if (ws[i].ent == ent) w = &ws[i];
+    const DWORD nwT = GetTickCount();
+    const float* Hm = g_snapP + bestBone * 12;
+    const V3f wp = BonePos(data, 0), hp = BonePos(g_snapP, bestBone), d = Vs(wp, hp);
+    const float loc[3] = { Hm[0]*d.x + Hm[4]*d.y + Hm[8]*d.z, Hm[1]*d.x + Hm[5]*d.y + Hm[9]*d.z, Hm[2]*d.x + Hm[6]*d.y + Hm[10]*d.z };
+    float jump = 0.f;
+    if (!w) { if (nws < 16) w = &ws[nws++]; else { w = &ws[wn]; wn = (wn + 1) % 16; } w->ent = ent; w->next = 0; }
+    else jump = fabsf(loc[0]-w->off[0]) + fabsf(loc[1]-w->off[1]) + fabsf(loc[2]-w->off[2]);
+    const bool bad = jump > 3.f;
+    if (bad || (int)(nwT - w->next) >= 0) {
+      w->next = nwT + 500;
+      char nm[65] = ""; void* h2 = g_getModelPtr(ent, nullptr); char* s2 = h2 ? *(char**)h2 : nullptr; if (s2) { memcpy(nm, s2 + 12, 64); nm[64] = 0; }
+      Trace("ARME %s ent=%p main=%c os=%d dans-la-main(%.1f %.1f %.1f) distance %.1f%s", nm, ent, best ? 'D' : 'G', bestBone, loc[0], loc[1], loc[2], Vl(d),
+            bad ? "  <== ANOMALIE l'arme a saute dans la main" : "");
+      if (bad) Trace_RequestShot("arme_saut");
+    }
+    w->off[0] = loc[0]; w->off[1] = loc[1]; w->off[2] = loc[2];
   }
   if (!isBow && !isArrow && !isShield) {   // DIAG epee : axes de l'arme dans le repere de la manette (constants si l'arme suit la manette)
     static DWORD nextD = 0; DWORD nw = GetTickCount();
@@ -1338,10 +1423,14 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
           const float* M0 = data; const float* t1 = g_bowRest + 10*12; const float* t2 = g_bowRest + 20*12;
           float ul[3] = { t1[3]-t2[3], t1[7]-t2[7], t1[11]-t2[11] };   // axe des branches (repere de l'os 0)
           V3f u = { M0[0]*ul[0] + M0[1]*ul[1] + M0[2]*ul[2], M0[4]*ul[0] + M0[5]*ul[1] + M0[6]*ul[2], M0[8]*ul[0] + M0[9]*ul[1] + M0[10]*ul[2] };
+          // Loupe ouverte : l'arc se penche (haut vers la droite, poignee dans la main) pour que sa branche ne barre pas la cible.
+          static float lensCant = 0.f; static DWORD lensT = 0;
+          { const DWORD nw = GetTickCount(); const float want0 = Input_Zoom() ? 35.f : 0.f, step = fminf((float)(nw - lensT), 50.f) * 0.25f;   // 35 degres en ~0,15 s
+            if (nw != lensT) { lensCant += fmaxf(-step, fminf(step, want0 - lensCant)); lensT = nw; } }
           V3f up = Vn(Vs(u, Vm(f, Vd(u, f))));
           V3f want = Vn(Vs({0, 0, 1}, Vm(f, f.z)));
           if (Vl(up) > 0.5f && Vl(want) > 0.5f) {
-            float ca = g_bowCant * kDeg2Rad, cc = cosf(ca), ss = sinf(ca);
+            float ca = (g_bowCant + lensCant) * kDeg2Rad, cc = cosf(ca), ss = sinf(ca);
             V3f side = Vc(f, want); want = Vn(Va(Vm(want, cc), Vm(side, ss)));
             M3 R4 = ArcRot(up, want);
             for (int b = 0; b < nb; ++b) RotateBone(data, b, R4, pv);
@@ -1526,6 +1615,25 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
   static bool logged = false; if (!logged) { logged = true; Log("View: arme deplacee avec la main %d (tampon=%s cache=%s)", best, out ? "oui" : "non", cache ? "oui" : "non"); }
 }
 
+// Les armes proches des mains sont accrochees au joueur : sans filtre, en combat, l'epee, l'arc ou le carquois d'un PNJ a
+// moins d'un metre se retrouvaient dans ses mains. On compare la famille du modele a celle de l'arme equipee.
+// (Reste possible : un PNJ tres proche avec une arme de la meme famille.)
+static int WeaponFamily(const char* s) {   // s en minuscules
+  if (strstr(s, "quiver")) return 5;
+  if (strstr(s, "dagger") || strstr(s, "dg_ash")) return 1;
+  if (strstr(s, "staff")) return 2;
+  if (strstr(s, "sword")) return 3;
+  if (strstr(s, "bow") || strstr(s, "arrow")) return 4;
+  return 0;                                 // inconnue
+}
+static bool PlayerWeaponModel(const char* model) {
+  char eq[64]; strncpy_s(eq, Input_WeaponName(), _TRUNCATE); _strlwr_s(eq);
+  if (strstr(eq, "(aucune)") || strstr(eq, "mmspell") || strstr(eq, "telekinesis")) return false;   // mains vides ou sort : aucune arme a placer
+  const int m = WeaponFamily(model), e = WeaponFamily(eq);
+  if (m == 5) return false;                 // carquois : jamais tenu en main
+  return !m || !e || m == e;
+}
+
 static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, int nMax, int mask, float t, void* a5) {
   bool r = g_origSetup(renderable, edx, out, nMax, mask, t, a5);
   void* ent = (char*)renderable - 4;
@@ -1539,6 +1647,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
     for (char* p = lo; *p; ++p) { if (*p == '/') *p = '\\'; else if (*p >= 'A' && *p <= 'Z') *p += 32; }
     if (strstr(lo, "items\\armors\\shield")) { WeaponFix(ent, out, nMax, false, false, true); return r; }   // bouclier : suit la main gauche
     if (strstr(lo, "items\\weapons")) {
+      if (!PlayerWeaponModel(lo)) return r;   // arme d'un PNJ (autre famille que celle en main) : on n'y touche pas
       const int kind = strstr(lo, "dagger") || strstr(lo, "dg_ash") ? 1 : (strstr(lo, "\\staff") ? 2 : 0);
       WeaponFix(ent, out, nMax, strstr(lo, "arrows\\") != nullptr, strstr(lo, "bow") != nullptr, false, kind); return r; }   // arme (epee, arc, fleche) : suit la main si elle en est proche
     if (!strstr(lo, "\\player\\")) return r;                                       // seuls les modeles du joueur ont des bras a piloter
@@ -1547,27 +1656,33 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   for (int i = 0; i < g_nModels; ++i) if (g_models[i].hdr == hdr) idx = i;
   if (idx < 0) {
     if (!vm) { for (int i = 0; i < g_nNoArms; ++i) if (g_noArms[i] == hdr) return r; }
-    if (g_nModels >= 6) return r;
-    ModelArms& M = g_models[g_nModels]; M.hdr = hdr;
+    // Chaque chargement de partie donne de nouveaux modeles. Avant, la table pleine (6) les faisait ignorer : les bras et les
+    // armes n'etaient plus pilotes jusqu'au redemarrage du jeu. On reprend maintenant la case la moins recemment utilisee.
+    int slot = g_nModels;
+    if (slot >= 6) { slot = 0; const DWORD nu = GetTickCount(); for (int i = 1; i < 6; ++i) if (nu - g_modelUse[i] > nu - g_modelUse[slot]) slot = i; }
+    ModelArms& M = g_models[slot]; M = ModelArms(); M.hdr = hdr;
     BuildArms(sh, M.arm);
     if (!vm && M.arm[0].sh < 0 && M.arm[1].sh < 0) { if (g_nNoArms < 64) g_noArms[g_nNoArms++] = hdr; return r; }   // modele quelconque (PNJ, decor...)
     { char lo[64]; memcpy(lo, sh + 12, 64); lo[63] = 0; for (char* p = lo; *p; ++p) if (*p >= 'A' && *p <= 'Z') *p += 32; M.first = strstr(lo, "first_") != nullptr; }
-    idx = g_nModels++;
+    idx = slot; if (slot == g_nModels) ++g_nModels;
+    memset(g_lastProc[slot], 0, sizeof g_lastProc[slot]); g_modelFresh[slot] = true;
     { char nm[65]; memcpy(nm, sh + 12, 64); nm[64] = 0;
       Log("View: nouveau modele de bras %p (%d os) entite %p%s nom=\"%s\" first=%d", hdr, *(int*)(sh + 0x9C), ent, vm ? "" : " (detecte par les os)", nm, (int)M.first); }
     if (!vm) AddVmSelf(ent);
   }
+  g_modelUse[idx] = GetTickCount();
   int nb = *(int*)(sh + 0x9C); if (nb > 128) nb = 128;
   // Le premier modele charge (corps ou bras, ordre variable) ne permet pas toujours de trouver le cache, et les bras peuvent
   // n'arriver que plusieurs minutes plus tard : apres 600 essais on continue, 4 fois par seconde, sans jamais abandonner
   // (sans cache, les armes ne sont deplacees que dans une partie des passes de rendu et clignotent).
+  // mm.exe peut allouer au-dessus de 2 Go (textures HD) : ne pas limiter les adresses a 0x7FFF0000, sinon le cache n'est jamais trouve.
   static int cacheTries = 0; static DWORD cacheLast = 0;
   if (g_cacheOff < 0 && out && nb > 4 && nb <= nMax && (cacheTries < 600 || GetTickCount() - cacheLast > 250)) {   // recherche du cache d'os de l'entite (les armes l'utilisent pour se fixer a la main)
     ++cacheTries; cacheLast = GetTickCount();
     g_cacheOff = -1;
     for (int off = 0; off < 0x3000; off += 4) {
       float* c = *(float**)((char*)ent + off);
-      if ((uintptr_t)c > 0x10000 && (uintptr_t)c < 0x7FFF0000 && c != out && SameBytes(c, out, 48 * 4)) { g_cacheOff = off; Log("View: cache d'os viewmodel trouve a l'entite+0x%X", off); break; }
+      if ((uintptr_t)c > 0x10000 && (uintptr_t)c < 0xFFFF0000u && c != out && SameBytes(c, out, 48 * 4)) { g_cacheOff = off; Log("View: cache d'os viewmodel trouve a l'entite+0x%X", off); break; }
     }
     if (g_cacheOff < 0 && cacheTries == 600) Log("View: cache d'os viewmodel introuvable (600 essais), nouvelle tentative 4 fois par seconde");
   }
@@ -1623,10 +1738,75 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
     }
   }
   if (g_models[idx].first) memcpy(g_snapO, data, bytes);     // os d'origine, avant IK
+  if (nb <= 128) {   // sorts : leur posture immobile avance tout le corps vers la camera (la marche est normale) ; a l'arret on reprend la posture d'avant le sort
+    struct BodyBone { char name[32]; float loc[12]; };
+    static BodyBone ref[40], pend[40]; static int nRef = 0, nPend = 0;
+    static float refRoot[12], refSp4[12], pendRoot[12], pendSp4[12]; static bool refOk = false, pendOk = false;
+    static char lastW[64] = ""; static DWORD wT = 0, sampleT = 0, moveT = 0, blendT = 0; static float lastPos[2] = {}, blend = 0.f; static bool logged[6] = {};
+    const DWORD nwS = GetTickCount();
+    const char* w = Input_WeaponName(); const bool spell = strstr(w, "Spell") || strstr(w, "Telekinesis");
+    if (strcmp(w, lastW)) { strncpy_s(lastW, w, _TRUNCATE); wT = nwS; pendOk = false; }
+    { const float dx = g_lastBase[0] - lastPos[0], dy = g_lastBase[1] - lastPos[1];
+      if (dx*dx + dy*dy > 1.f) { lastPos[0] = g_lastBase[0]; lastPos[1] = g_lastBase[1]; moveT = nwS; } }
+    const bool posStill = nwS - moveT > 150;
+    const bool still = posStill || !Input_Moving();   // joystick relache : la posture est reprise tout de suite, sans attendre la fin de la glissade
+    { const float dt = blendT ? fminf((nwS - blendT) * 0.001f, 0.1f) : 0.f; blendT = nwS;
+      blend = fminf(fmaxf(blend + (spell && still ? dt / 0.08f : -dt / 0.15f), 0.f), 1.f); }
+    const int bn = *(const int*)(sh + 0xA0);
+    auto name = [&](int i) { const char* b = sh + bn + i * 216; return b + *(const int*)b; };
+    auto parent = [&](int i) { return *(const int*)(sh + bn + i * 216 + 4); };
+    auto body = [](const char* s) { return !_strnicmp(s, "SK_Root", 7) || !_strnicmp(s, "SK_Spine", 8) || !_strnicmp(s, "SK_Neck", 7) || !_strnicmp(s, "SK_Head", 7) || !_strnicmp(s, "SK_Camera", 9)
+      || strstr(s, "Collarbone") || strstr(s, "_Leg") || strstr(s, "_Knee") || strstr(s, "_Ankle") || strstr(s, "_Heel") || strstr(s, "_Toe"); };
+    auto toLocal = [](const float* p, const float* c, float* out) {   // p^-1 * c
+      for (int r = 0; r < 3; ++r) { for (int k = 0; k < 3; ++k) out[r*4+k] = p[r]*c[k] + p[4+r]*c[4+k] + p[8+r]*c[8+k];
+        out[r*4+3] = p[r]*(c[3]-p[3]) + p[4+r]*(c[7]-p[7]) + p[8+r]*(c[11]-p[11]); } };
+    auto compose = [](const float* p, const float* l, float* out) {   // p * l
+      for (int r = 0; r < 3; ++r) { for (int k = 0; k < 4; ++k) out[r*4+k] = p[r*4]*l[k] + p[r*4+1]*l[4+k] + p[r*4+2]*l[8+k]; out[r*4+3] += p[r*4+3]; } };
+    auto toCam = [&](const float* m, float* out) {   // repere de la camera
+      const float P[3] = { m[3] - g_lastBase[0], m[7] - g_lastBase[1], m[11] - g_lastBase[2] };
+      for (int r = 0; r < 3; ++r) { for (int k = 0; k < 3; ++k) out[r*4+k] = G.m[0][r]*m[k] + G.m[1][r]*m[4+k] + G.m[2][r]*m[8+k];
+        out[r*4+3] = G.m[0][r]*P[0] + G.m[1][r]*P[1] + G.m[2][r]*P[2]; } };
+    auto fromCam = [&](const float* c, float* m) {
+      for (int r = 0; r < 3; ++r) { for (int k = 0; k < 3; ++k) m[r*4+k] = G.m[r][0]*c[k] + G.m[r][1]*c[4+k] + G.m[r][2]*c[8+k];
+        m[r*4+3] = g_lastBase[r] + G.m[r][0]*c[3] + G.m[r][1]*c[7] + G.m[r][2]*c[11]; } };
+    int root = -1, sp4 = -1;
+    for (int i = 0; i < nb; ++i) { if (!_stricmp(name(i), "SK_Root")) root = i; else if (!_stricmp(name(i), "SK_Spine_4")) sp4 = i; }
+    if (Trace_On() && sp4 >= 0) {   // test : position du corps telle que le jeu l'anime, dans le repere de la camera
+      static DWORD t[6]; if (nwS - t[idx] > 700) { t[idx] = nwS; float a[12], b[12]; toCam(data + sp4 * 12, b); if (root >= 0) toCam(data + root * 12, a); else memset(a, 0, sizeof a);
+        Trace("CORPS modele%d arme=%s arret=%d bassin(%.1f %.1f %.1f) poitrine(%.1f %.1f %.1f)", idx, w, (int)still, a[3], a[7], a[11], b[3], b[7], b[11]); }
+    }
+    if (!spell) {
+      if (idx < 6) logged[idx] = false;
+      if (root >= 0 && sp4 >= 0 && posStill && !HeavyNative() && nwS - wT > 1500 && nwS - sampleT > 500) {   // l'echantillon precedent est valide (toujours au repos), on en prend un nouveau
+        sampleT = nwS;
+        if (pendOk) { memcpy(ref, pend, nPend * sizeof(BodyBone)); nRef = nPend; memcpy(refRoot, pendRoot, sizeof refRoot); memcpy(refSp4, pendSp4, sizeof refSp4); refOk = true; }
+        nPend = 0;
+        for (int i = 0; i < nb && nPend < 40; ++i) { const int p = parent(i); if (!body(name(i)) || p < 0 || p >= nb) continue;
+          strncpy_s(pend[nPend].name, name(i), _TRUNCATE); toLocal(data + p * 12, data + i * 12, pend[nPend].loc); ++nPend; }
+        toCam(data + root * 12, pendRoot); toCam(data + sp4 * 12, pendSp4); pendOk = true;
+      }
+    }
+    if (blend > 0.f) {
+      static float was[128 * 12]; memcpy(was, data, bytes); bool moved[128] = {};
+      for (int i = 0; i < nb; ++i) {   // les parents precedent leurs enfants
+        const int p = parent(i); float* m = data + i * 12;
+        if (!refOk) break;
+        if (i == root) { fromCam(refRoot, m); moved[i] = true; }
+        else if (i == sp4 && (p < 0 || p >= nb)) { fromCam(refSp4, m); moved[i] = true; }   // le modele "first" commence a la poitrine
+        else if (p >= 0 && p < nb && body(name(i))) { for (int q = 0; q < nRef; ++q) if (!_stricmp(ref[q].name, name(i))) { compose(data + p * 12, ref[q].loc, m); moved[i] = true; break; } }
+        if (!moved[i] && p >= 0 && p < nb && moved[p]) { float l[12]; toLocal(was + p * 12, was + i * 12, l); compose(data + p * 12, l, m); moved[i] = true; }   // bras et doigts suivent
+      }
+      if (blend < 1.f) for (int i = 0; i < nb * 12; ++i) data[i] = was[i] + (data[i] - was[i]) * blend;
+      { const float u = g_spellBackCm * 0.01f * g_unitsPerMeter * blend;   // recul horizontal : le redressement applique plus loin transforme l'axe avant de la camera en axe avant du corps
+        for (int i = 0; i < nb; ++i) for (int r = 0; r < 3; ++r) data[i*12 + r*4 + 3] -= G.m[r][0] * u; }
+      if (idx < 6 && !logged[idx] && blend >= 1.f) { logged[idx] = true; Log("View: sort en main, a l'arret - posture d'avant le sort reprise (modele %d)", idx); }
+    }
+  }
   static float orig[128 * 12]; if (nb <= 128) memcpy(orig, data, bytes);
   if (g_userReachM > 0.f && nb <= 128 && g_arm[1].sh >= 0) {   // tout le squelette (torse compris) suit le decalage des epaules : pas d'etirement du maillage
     {   // torse fige : les animations du jeu (marche, tir) font tourner les os du corps et la pointe des manches ; on memorise la pose du torse (hors bras) dans le repere de la camera, apres l'animation d'apparition, et on la rejoue
       static float snap[6][128 * 12]; static bool snapOk[6]; static DWORD seen[6]; DWORD nwF = GetTickCount();
+      if (g_modelFresh[idx]) { g_modelFresh[idx] = false; snapOk[idx] = false; seen[idx] = 0; }
       if (!seen[idx]) seen[idx] = nwF;
       if (!g_freezeTorso) goto noFreeze;
       bool armB[128] = {}; for (int a = 0; a < 2; ++a) for (int k = 0; k < g_arm[a].nSh; ++k) armB[g_arm[a].subSh[k]] = true;
@@ -1802,8 +1982,22 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
               sqrtf((S.x-cam[0])*(S.x-cam[0]) + (S.y-cam[1])*(S.y-cam[1]) + (S.z-cam[2])*(S.z-cam[2])),
               Vl(Vs(tgt, S)), hasPole ? "oui" : "non", pole.x, pole.y, pole.z, g_armK, g_eyeLiftU, g_dbgT[0], g_dbgT[1], g_dbgT[2], g_dbgS0[0], g_dbgS0[1], g_dbgS0[2], g_dbgB0[0], g_dbgB0[1], g_dbgB0[2]); }
       }
-      PoseHand(data, orig, A, Mc, G, Bw, actionHeld, pass == 1, gameAct);   // main orientee par la manette seule (+ figee, sans animations du jeu)
+      PoseHand(data, orig, A, Mc, G, Bw, actionHeld, pass == 1, gameAct, sh + *(const int*)(sh + 0xA0));   // main orientee par la manette seule (+ figee, sans animations du jeu)
       (void)R3;
+      if (pass == 1 && Trace_On() && A.hand >= 0 && A.knuckle >= 0 && nb <= 128) {   // test : la paume tombe-t-elle sur la manette ?
+        const V3f hp = BonePos(data, A.hand), kp = BonePos(data, A.knuckle), pc = Va(hp, Vm(Vs(kp, hp), g_palm));
+        const V3f want = { org[0], org[1], org[2] };
+        const float err = Vl(Vs(pc, want)), reach = Vl(Vs(want, BonePos(data, A.sh)));
+        static DWORD nextT[8][2]; static DWORD nextA = 0; const DWORD nwT = GetTickCount();
+        const bool bad = err > 4.f && !drawing;
+        if ((int)(nwT - nextT[idx & 7][hnd]) >= 0 || (bad && (int)(nwT - nextA) >= 0)) {
+          nextT[idx & 7][hnd] = nwT + 200; if (bad) nextA = nwT + 1000;
+          Trace("MAIN %c modele%d%s erreur %.1f u | manette-cam(%.1f %.1f %.1f) paume-cam(%.1f %.1f %.1f) epaule->manette %.1f%s%s", hnd ? 'D' : 'G', idx, g_models[idx].first ? "(arme)" : "", err,
+                want.x - g_lastOut[0], want.y - g_lastOut[1], want.z - g_lastOut[2], pc.x - g_lastOut[0], pc.y - g_lastOut[1], pc.z - g_lastOut[2], reach,
+                drawing ? " corde" : "", bad ? "  <== ANOMALIE main loin de la manette" : "");
+          if (bad && err > 8.f) Trace_RequestShot("main");
+        }
+      }
       if (pass == 0) {
         V3f hp = BonePos(data, A.hand), kp = BonePos(data, A.knuckle);
         V3f pc = Va(hp, Vm(Vs(kp, hp), g_palm));               // centre de la paume
@@ -1827,10 +2021,10 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   }
   { static bool k8 = false; bool d8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0; if (d8 && !k8) { g_dbgNoDetilt = !g_dbgNoDetilt; Log("DIAG F8: redressement du corps sur le modele first (arme) %s", g_dbgNoDetilt ? "desactive (defaut)" : "ACTIF"); } k8 = d8; }
   {   // le pan evase des manches est lie aux os SK_Spine_* (trouves par diagnostic) : echelle 0 pour chaque modele de bras (56 os : index 0 ; 73 os : index 1 a 4)
-    static char* cSh[8] = {}; static int cIdx[8][6], cN[8]; static int nc = 0; int ci = -1;
+    static char* cSh[8] = {}; static int cIdx[8][6], cN[8]; static int nc = 0, cNext = 0; int ci = -1;
     for (int q = 0; q < nc; ++q) if (cSh[q] == sh) ci = q;
-    if (ci < 0 && nc < 8) {
-      ci = nc++; cSh[ci] = sh; cN[ci] = 0;
+    if (ci < 0) {
+      ci = nc < 8 ? nc++ : (cNext++ & 7); cSh[ci] = sh; cN[ci] = 0;
       int bi = *(int*)(sh + 0xA0);
       for (int i = 0; i < nb && cN[ci] < 6; ++i) { const char* nm = sh + bi + i * 216 + *(int*)(sh + bi + i * 216); if (!_strnicmp(nm, "SK_Spine_", 9)) cIdx[ci][cN[ci]++] = i; }
     }

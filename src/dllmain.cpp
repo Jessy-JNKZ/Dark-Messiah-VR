@@ -8,6 +8,7 @@
 #include "input.h"
 #include "ui.h"
 #include "xr.h"
+#include "trace.h"
 #include <cmath>
 #include <regex>
 #include <vector>
@@ -229,6 +230,7 @@ static HRESULT WINAPI Hook_Reset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) 
 
 static HRESULT WINAPI Hook_Present(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
   LONG n = InterlockedIncrement(&g_frames);
+  if (n == 2) Trace_InstallCrashFilter();
   if (n == 1 || n % 600 == 0) {
     Log("Present #%ld (EndScene=%ld)", n, g_scenes);
     if (n == 1) {
@@ -261,6 +263,10 @@ static HRESULT WINAPI Hook_Present(IDirect3DDevice9* d, const RECT* a, const REC
   if (g_mirrorEvery <= 1 || !Bridge_InStereo() || (++mirrorN % (unsigned)g_mirrorEvery) == 0) hr = g_origPresent(d, a, b, w, r);
   LONGLONG t4 = now();
   sView += ms(t0, t1); sBridge += ms(t1, t2); sInput += ms(t2, t3); sPres += ms(t3, t4);
+  if (Trace_On()) {   // une ligne par image (= un oeil) : intervalle total et part du mod
+    static LONGLONG prevT0 = 0; const double total = prevT0 ? ms(prevT0, t0) : 0.0; prevT0 = t0;
+    Trace("IMG %ld total %.2f | vue %.2f pont %.2f entrees %.2f present %.2f%s", n, total, ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4), total > 25.0 ? "  <== PIC" : "");
+  }
   if (cnt >= 600) {
     float wAvg = 0.f, period = 0.f; int wN = 0; Xr_TakeWaitStats(&wAvg, &wN, &period);
     double fr = sFrame / cnt;
@@ -603,8 +609,8 @@ static void LoadConfig() {
     WritePrivateProfileStringW(L"General", L"KeepRunningUnfocused", L"1", ini.c_str());   // le jeu continue quand une autre fenetre a le focus
   g_cfgKeepRunning = GetPrivateProfileIntW(L"General", L"KeepRunningUnfocused", 1, ini.c_str()) != 0;
   if (GetPrivateProfileIntW(L"Render", L"MirrorEvery", -1, ini.c_str()) == -1)
-    WritePrivateProfileStringW(L"Render", L"MirrorEvery", L"4", ini.c_str());   // fenetre PC : 1 image sur N (1 = toutes)
-  g_mirrorEvery = GetPrivateProfileIntW(L"Render", L"MirrorEvery", 4, ini.c_str());
+    WritePrivateProfileStringW(L"Render", L"MirrorEvery", L"8", ini.c_str());   // fenetre PC : 1 image sur N (1 = toutes)
+  g_mirrorEvery = GetPrivateProfileIntW(L"Render", L"MirrorEvery", 8, ini.c_str());
   if (g_mirrorEvery < 1) g_mirrorEvery = 1;
   Log("Config: miroir PC 1 image sur %d", g_mirrorEvery);
   if (GetPrivateProfileIntW(L"General", L"HeadTracking", -1, ini.c_str()) == -1)
@@ -624,20 +630,20 @@ static void LoadConfig() {
   int fm = GetPrivateProfileIntW(L"Stereo", L"FovModel", 1, ini.c_str());
   wchar_t hudProbe[8] = {}; GetPrivateProfileStringW(L"Hud", L"Distance", L"", hudProbe, 8, ini.c_str());
   if (!hudProbe[0]) {
-    WritePrivateProfileStringW(L"Hud", L"Distance", L"1", ini.c_str());   // metres devant le visage
-    WritePrivateProfileStringW(L"Hud", L"Width", L"1.6", ini.c_str());      // largeur du plan HUD en metres
+    WritePrivateProfileStringW(L"Hud", L"Distance", L"1.4", ini.c_str());   // metres devant le visage
+    WritePrivateProfileStringW(L"Hud", L"Width", L"1.3", ini.c_str());      // largeur du plan HUD en metres
   }
   if (GetPrivateProfileIntW(L"Hud", L"PointScale", -1, ini.c_str()) == -1 && getF(L"PointScale", L"0", L"Hud") == 0.f)
     WritePrivateProfileStringW(L"Hud", L"PointScale", L"1.5", ini.c_str());   // agrandissement du HUD en mode pointage (inventaire)
   if (GetPrivateProfileIntW(L"Render", L"FXAA", -1, ini.c_str()) == -1) {
-    WritePrivateProfileStringW(L"Render", L"FXAA", L"1", ini.c_str());            // anticrenelage FXAA sur la scene 3D
+    WritePrivateProfileStringW(L"Render", L"FXAA", L"0", ini.c_str());            // anticrenelage FXAA sur la scene 3D
     WritePrivateProfileStringW(L"Render", L"FXAAStrength", L"1", ini.c_str());  // 0..1
   }
   if (getF(L"FXAAThreshold", L"-1", L"Render") < 0.f) WritePrivateProfileStringW(L"Render", L"FXAAThreshold", L"0.05", ini.c_str());   // contraste mini d'un bord (plus haut = moins de flou)
   if (getF(L"FXAASharpen", L"-1", L"Render") < 0.f) WritePrivateProfileStringW(L"Render", L"FXAASharpen", L"1", ini.c_str());     // nettete (masque flou) 0..1
-  Bridge_SetFxaa(GetPrivateProfileIntW(L"Render", L"FXAA", 1, ini.c_str()) != 0, getF(L"FXAAStrength", L"1", L"Render"), getF(L"FXAAThreshold", L"0.05", L"Render"), getF(L"FXAASharpen", L"1", L"Render"));
+  Bridge_SetFxaa(GetPrivateProfileIntW(L"Render", L"FXAA", 0, ini.c_str()) != 0, getF(L"FXAAStrength", L"1", L"Render"), getF(L"FXAAThreshold", L"0.05", L"Render"), getF(L"FXAASharpen", L"1", L"Render"));
   Xr_SetPointScale(getF(L"PointScale", L"1.5", L"Hud"));
-  Bridge_SetHudLayout(getF(L"Distance", L"1", L"Hud"), getF(L"Width", L"1.6", L"Hud"));
+  Bridge_SetHudLayout(getF(L"Distance", L"1.4", L"Hud"), getF(L"Width", L"1.3", L"Hud"));
   if (GetPrivateProfileIntW(L"Render", L"HideViewmodel", -1, ini.c_str()) == -1) {
     WritePrivateProfileStringW(L"Render", L"HideViewmodel", L"0", ini.c_str());   // masque les bras/l'arme colles a la camera (hook client.dll)
     WritePrivateProfileStringW(L"Render", L"ExtraCmds", L"", ini.c_str());          // commandes console supplementaires, separees par ;
@@ -645,14 +651,16 @@ static void LoadConfig() {
   wchar_t extraW[256] = {}; GetPrivateProfileStringW(L"Render", L"ExtraCmds", L"", extraW, 256, ini.c_str());
   char extra[256] = {}; WideCharToMultiByte(CP_ACP, 0, extraW, -1, extra, sizeof(extra) - 1, nullptr, nullptr);
   View_ConfigureConsole(GetPrivateProfileIntW(L"Render", L"HideViewmodel", 0, ini.c_str()) != 0, extra);
+  Input_SetExtraCmds(extra);
+  if (GetPrivateProfileIntW(L"Diag", L"Trace", 0, ini.c_str()) != 0) Trace_Init(ModDir());
   { wchar_t sb[32] = {}; GetPrivateProfileStringW(L"Render", L"BackbufferScale", L"1.0", sb, 32, ini.c_str()); g_bbScale = (float)_wtof(sb); g_bbVp = GetPrivateProfileIntW(L"Render", L"BackbufferViewport", 0, ini.c_str()) != 0; }
   Input_SetInvertPitch(GetPrivateProfileIntW(L"Input", L"InvertClimb", 0, ini.c_str()) != 0);
   { auto g = [&](const wchar_t* k) { wchar_t b[32] = {}; GetPrivateProfileStringW(L"Bow", k, L"0", b, 32, ini.c_str()); return (float)_wtof(b); }; View_SetArrowOffset(g(L"ArrowOffX"), g(L"ArrowOffY"), g(L"ArrowOffZ")); }
-  View_SetArrowMove(GetPrivateProfileIntW(L"Bow", L"ArrowMove", 0, ini.c_str()));
+  View_SetArrowMove(GetPrivateProfileIntW(L"Bow", L"ArrowMove", 2, ini.c_str()));
   View_SetSrvDiag(GetPrivateProfileIntW(L"Bow", L"SrvDiag", 0, ini.c_str()) != 0);
   if (GetPrivateProfileIntW(L"Input", L"Enabled", -1, ini.c_str()) == -1) {
     WritePrivateProfileStringW(L"Input", L"Enabled", L"1", ini.c_str());      // manettes Touch -> clavier/souris
-    WritePrivateProfileStringW(L"Input", L"TurnSpeed", L"1200", ini.c_str());  // pixels souris/s a pleine deflexion du stick droit
+    WritePrivateProfileStringW(L"Input", L"TurnSpeed", L"120", ini.c_str());  // pixels souris/s a pleine deflexion du stick droit
   }
   if (GetPrivateProfileIntW(L"Input", L"BarIdleMs", -1, ini.c_str()) == -1) WritePrivateProfileStringW(L"Input", L"BarIdleMs", L"3300", ini.c_str());   // veille de la barre d'objets (ms sans molette)
   Input_SetBarIdle(GetPrivateProfileIntW(L"Input", L"BarIdleMs", 3300, ini.c_str()));
@@ -668,18 +676,18 @@ static void LoadConfig() {
   if (GetPrivateProfileIntW(L"Bow", L"StringBone", -99, ini.c_str()) == -99)
     WritePrivateProfileStringW(L"Bow", L"StringBone", L"-1", ini.c_str());   // os qui porte le milieu de la corde (0 = SK_Bow, 1 = SK_Bow_01, -1 = aucun)
   if (getF(L"Reach", L"-999", L"Bow") < -900.f) {   // arc : tirage de la corde pilote par l'ecartement des mains
-    WritePrivateProfileStringW(L"Bow", L"Flip", L"1", ini.c_str());      // 0/1 : inverse le sens de flexion des branches
+    WritePrivateProfileStringW(L"Bow", L"Flip", L"0", ini.c_str());      // 0/1 : inverse le sens de flexion des branches
     WritePrivateProfileStringW(L"Bow", L"Reach", L"30", ini.c_str());    // cm d'ecartement pour une corde tendue a fond
-    WritePrivateProfileStringW(L"Bow", L"Gain", L"1.5", ini.c_str());    // amplitude de flexion (1 = ~50 deg)
+    WritePrivateProfileStringW(L"Bow", L"Gain", L"1", ini.c_str());    // amplitude de flexion (1 = ~50 deg)
   }
   { wchar_t hm[32] = L"0"; GetPrivateProfileStringW(L"Bow", L"HideMask", L"0", hm, 32, ini.c_str()); View_SetBowHideMask((unsigned)wcstoul(hm, nullptr, 0)); }   // diag : masque binaire des os de l'arc a ecraser (ex. 0x1 = os 0)
-  View_ConfigureBow(GetPrivateProfileIntW(L"Bow", L"Flip", 1, ini.c_str()) != 0, getF(L"Reach", L"30", L"Bow"), getF(L"Gain", L"1.5", L"Bow"), GetPrivateProfileIntW(L"Bow", L"StringBone", -1, ini.c_str()), GetPrivateProfileIntW(L"Bow", L"HideString", 0, ini.c_str()));
+  View_ConfigureBow(GetPrivateProfileIntW(L"Bow", L"Flip", 0, ini.c_str()) != 0, getF(L"Reach", L"30", L"Bow"), getF(L"Gain", L"1", L"Bow"), GetPrivateProfileIntW(L"Bow", L"StringBone", -1, ini.c_str()), GetPrivateProfileIntW(L"Bow", L"HideString", 0, ini.c_str()));
   if (getF(L"Cant", L"-999", L"Bow") < -900.f) WritePrivateProfileStringW(L"Bow", L"Cant", L"0", ini.c_str());   // inclinaison de l'arc tendu (degres, 0 = vertical)
   View_SetBowCant(getF(L"Cant", L"0", L"Bow"));
   if (getF(L"Palm", L"-999", L"Hand") < -900.f) WritePrivateProfileStringW(L"Hand", L"Palm", L"0.6", ini.c_str());   // 0 = poignet sur la manette, 0..1 = paume
   View_SetPalm(getF(L"Palm", L"0.6", L"Hand"));
   View_ConfigureHand(GetPrivateProfileIntW(L"Hand", L"Enabled", 1, ini.c_str()) != 0, getF(L"OffF", L"0", L"Hand"), getF(L"OffL", L"0", L"Hand"), getF(L"OffU", L"0", L"Hand"), getF(L"Pitch", L"0", L"Hand"));
-  Input_Configure(GetPrivateProfileIntW(L"Input", L"Enabled", 1, ini.c_str()) != 0, getF(L"TurnSpeed", L"1200", L"Input"));
+  Input_Configure(GetPrivateProfileIntW(L"Input", L"Enabled", 1, ini.c_str()) != 0, getF(L"TurnSpeed", L"120", L"Input"));
   View_Configure(st, hf, fm, upm);
   Ui_Init(ini.c_str());
   Log("Config: HeadTracking=%d Stereo=%d HFov=%.1f FovModel=%d UnitsPerMeter=%.2f", (int)g_cfgHead, (int)st, hf, fm, upm);
