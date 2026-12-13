@@ -250,6 +250,18 @@ Dependencies are bundled in `deps/`: [MinHook](https://github.com/TsudaKageyu/mi
 
 ---
 
+## ⏱️ Development time (approximate)
+
+| Activity | Time |
+| :--- | :---: |
+| Vibecoding with AI (Claude Code): code, reverse engineering, builds | ~10 h |
+| Headset testing, feedback and tuning | ~25 h |
+| **Total** | **~35 h** |
+
+*From 6 to 13 December 2026. Rough estimate based on the timestamps of the development sessions.*
+
+---
+
 ## 👤 Author
 
 Developed by **Jessy JONKISZ**  

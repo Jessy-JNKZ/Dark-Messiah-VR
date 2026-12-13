@@ -250,6 +250,18 @@ Les dépendances sont incluses dans `deps/` : [MinHook](https://github.com/Tsuda
 
 ---
 
+## ⏱️ Temps de développement (approximatif)
+
+| Activité | Temps |
+| :--- | :---: |
+| Vibecoding avec une IA (Claude Code) : code, rétro-ingénierie, compilations | ~10 h |
+| Tests au casque, retours et réglages | ~25 h |
+| **Total** | **~35 h** |
+
+*Du 6 au 13 décembre 2026. Estimation approximative d'après l'horodatage des sessions de développement.*
+
+---
+
 ## 👤 Auteur
 
 Développé par **Jessy JONKISZ**  
