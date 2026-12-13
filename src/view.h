@@ -23,10 +23,10 @@ void View_SetHideWeaponArms(bool on);   // cache les bras du modele de vue (arme
 void View_SetUserEye(float m);     // hauteur des yeux du joueur debout (m) ; 0 = echelle par defaut
 void View_SetUserReach(float m);   // portee mesuree du joueur (m, epaule -> manette) ; 0 = bras du modele inchanges
 void View_SetArmAdjust(float k);   // ajustement fin de la portee (1 = aucun)
-void View_SetSwordRot(float x, float y, float z);   // rotation (degres) de l'arme de melee dans la main, dans le repere de l'arme
-void View_SetSwordPos(float x, float y, float z);   // decalage (cm) de l arme de melee dans la main, dans le repere de l arme
+void View_SetWeaponAdj(int kind, float rx, float ry, float rz, float px, float py, float pz);   // 0 epee, 1 dague droite, 2 baton, 3 bouclier, 4 dague gauche
 bool View_BowAxisXr(float o[3], float d[3]);   // axe de la fleche et point d'encoche (repere OpenXR), faux hors tir
 bool View_AimTargetRect(float* cx, float* cy, float* w, float* h);   // cadre d'objet dessine par le jeu (centre/taille, 0..1 de l'ecran)
+int  View_UseTarget(wchar_t* name, int n);   // cible "action possible" du joueur : 0 aucune, 1 objet, 2 PNJ ; nom affiche (peut etre vide)
 bool View_AimTarget();           // vrai si le jeu designe un objet utilisable (HudActionIcon visible)
 void View_SetHideAim(bool on);   // masque le reticule et le cadre des objets vises du HUD du jeu (panneaux VGUI)   // champ de vision = celui du casque (rendu adapte)
 void View_ConfigureConsole(bool hideViewmodel, const char* extraCmds);
@@ -49,6 +49,12 @@ void View_SetArrowMove(int mode);
 void View_SetSrvDiag(bool on);
 // Ecart (cm) entre la main droite et la fleche/corde, le long de la fleche (positif = vers l'arc, la corde passe dans les doigts).
 void View_SetBowHandGap(float cm);
+bool View_Carrying();    // un objet est tenu a la main (sans telekinesie)
+void View_StartThrow();  // il va etre lance : garder l'animation d'origine
+bool View_TkHolding();   // la telekinesie tient un objet
+void View_TkDrop();      // demande de le poser (sans le lancer)
+bool View_TkDropped();   // l'objet vient d'etre pose
+void View_SetSpellOrigin(bool fromHand, float fwdCm, float rightCm, float upCm, float pitchDeg, float yawDeg);   // depart des sorts depuis la main droite
 void View_SetBowPos(float x, float y, float z);
 void View_ConfigureBow(bool flip, float reachCm, float gain, int strBone, int hide);
 // Champ de vision horizontal rendu (degres, 0 = auto).

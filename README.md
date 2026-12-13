@@ -7,7 +7,7 @@
 **Full Virtual Reality mod for Dark Messiah of Might & Magic: 6DoF head and hand tracking, physical melee combat, bow drawing and immersive spellcasting.**
 
 [![Status](https://img.shields.io/badge/Status-Work%20in%20progress-FF8C00?style=for-the-badge&labelColor=11151C)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
-[![Progress](https://img.shields.io/badge/Progress%20to%201.0-85%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
+[![Progress](https://img.shields.io/badge/Progress%20to%201.0-90%25-C8102E?style=for-the-badge&labelColor=11151C)](#-progress-to-version-10)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20(x86)-29B6F6?style=for-the-badge&labelColor=11151C&logo=windows&logoColor=white)](https://github.com/Jessy-JNKZ/Dark-Messiah-VR)
 [![OpenXR](https://img.shields.io/badge/OpenXR-1.0-00FF38?style=for-the-badge&labelColor=11151C)](https://www.khronos.org/openxr/)
 [![License](https://img.shields.io/github/license/Jessy-JNKZ/Dark-Messiah-VR?style=for-the-badge&color=A820FF&labelColor=11151C)](LICENSE)
@@ -18,7 +18,7 @@
 
 ---
 
-> ⚠️ **Work in progress.** The mod is playable but not finished: expect rough edges, especially on the player's body and arms when a weapon is equipped. See the progress bar below.
+> ⚠️ **Work in progress.** The mod is playable but not finished: expect rough edges, mostly fine-tuning of the player's body, arms and weapon placement. See the progress bar below.
 
 ---
 
@@ -47,12 +47,46 @@
   </tr>
 </table>
 
+### Weapons
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/dual-swords.jpg" alt="Two swords, one in each hand, health and mana on the wrist"><br><sub>Two swords, one in each hand, health and mana on the wrist</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/greatsword-gauge.jpg" alt="Greatsword with its charge / parry gauge"><br><sub>Greatsword with its charge / parry gauge</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/shield-sword.jpg" alt="Sword and shield"><br><sub>Sword and shield</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/staff.jpg" alt="Staff held in the right hand"><br><sub>Staff held in the right hand</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/bow-draw.jpg" alt="Drawing the bow with both hands"><br><sub>Drawing the bow with both hands</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/bow-hold.jpg" alt="Bow held in the left hand with its tension gauge"><br><sub>Bow held in the left hand with its tension gauge</sub></td>
+  </tr>
+</table>
+
+### Magic and interaction
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/fire-spell.jpg" alt="Fire spell in the right hand"><br><sub>Fire spell in the right hand</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/ice-spell.jpg" alt="Ice spell being cast"><br><sub>Ice spell being cast</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/frost-hands.jpg" alt="Frost magic on both hands"><br><sub>Frost magic on both hands</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/lightning-trap.jpg" alt="Lightning trap placed where the hand aims"><br><sub>Lightning trap placed where the hand aims</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="images/screenshots/telekinesis.jpg" alt="Telekinesis aimed with the right hand"><br><sub>Telekinesis aimed with the right hand</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/object-label.jpg" alt="Object name shown when you can pick it up"><br><sub>Object name shown when you can pick it up</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## 📊 Progress to version 1.0
 
 ```
-████████████████████████░░░░  ~85 %
+█████████████████████████░░░  ~90 %
 ```
 
 | Area | State |
@@ -66,13 +100,15 @@
 | Shield (held in the left hand, raise it to parry) | ✅ Done |
 | Dual daggers (both hands strike) | ✅ Done |
 | Player body and arms (IK, height / arm-length calibration) | ✅ Done |
-| Spellcasting with the hands | 🟨 To be tested |
+| Spellcasting with the hands (aim, traps, telekinesis) | ✅ Done |
+| Heavy attack with the game's full animation | ✅ Done |
+| Controller stabilisation and weapon weight | ✅ Done |
 | In-VR settings menu | ✅ Done |
 | Kicks | ✅ Kept as is |
-| Comfort options: smooth / snap turning, vignette | 🟨 Added, being tested |
-| Extra locomotion variants | ⬜ Planned |
+| Comfort options: smooth / snap turning, vignette, camera head bobbing on/off | ✅ Done |
 | Performance pass | ✅ Done (80 Hz almost held on Quest 3) |
-| Wider headset testing | ⬜ Planned |
+| Polish and fine-tuning (body, arms, weapon placement) | 🟨 In progress |
+| Remaining bugs (shoulders in some poses, crash when quitting the game) | 🟨 In progress |
 | Installer / packaged release | ⬜ Planned |
 
 ---
@@ -83,9 +119,12 @@
 - **🧭 6DoF tracking:** head position and orientation drive the camera in real time, with room-scale movement.
 - **🖥️ HUD on your wrists and in space:** health and mana gauges on the left hand, a charge / parry gauge on the right hand while a melee weapon is held, plus menus and the inventory on floating 3D planes.
 - **🕹️ Motion controllers:** movement, aiming and interaction with Meta Quest and other OpenXR controllers.
-- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry. The wrists follow the game's animation during heavy attacks (can be turned off).
+- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry. A charged attack plays the game's own full animation (arms, hands and weapon).
 - **🛡️ Shield and daggers:** the shield follows your left hand and raising it parries (health and mana gauges move in front of your fist); with dual daggers, each hand strikes.
 - **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, a tapered tension gauge attached to the bow and a haptic click at full draw.
+- **🔥 Spells:** spells leave from your right hand and go where you point it; telekinesis picks objects with the grip and the left trigger puts them down.
+- **⚖️ Weight and steadiness:** controller jitter is filtered and each weapon type has its own adjustable inertia.
+- **🌀 Comfort:** smooth or snap turning, vignette, and camera head bobbing off by default.
 - **✋ Finger poses:** grip closes the hand, trigger drives the index finger.
 - **🧍 Player body:** the player model is posed with 2-bone IK from your head and hands, with height and arm-length calibration.
 - **🎚️ In-VR settings panel:** adjust the mod live and save the values to an `.ini`.

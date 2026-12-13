@@ -22,7 +22,13 @@ void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTim
 // true pendant qu'un geste d'epee maintient une action (parade, charge, coup) : la pose des doigts/de l'arme n'est pas memorisee.
 bool Input_GestureHeld();
 void Input_SetHeavyAnim(bool on);
-float Input_HeavyAnimWeight();   // attaque lourde : 1 pendant la charge et la frappe, puis fondu vers 0 (0 = main pilotee par la manette seule)
+void Input_SetWeights(float sword, float dagger, float staff, float shield, bool clickLock);   // poids des armes (0..1), curseur fige au clic
+void Input_SetHeadBob(bool on);   // balancement de tete du jeu en marchant
+
+void Input_CheatSkillPoints(int n);        // triche (menu avance) : ajoute des points de competence
+void Input_SetShieldParry(float below);   // hauteur minimale de la parade au bouclier (m sous les yeux)
+bool Input_Armed();   // une arme est en main (melee ou arc) ; faux : mains nues ou sort
+bool Input_HeavyState(unsigned* seq, bool* charging, unsigned long* since);   // attaque lourde en cours (melee) : numero, gachette tenue, ms depuis la fin de la charge   // attaque lourde : 1 pendant la charge et la frappe, puis fondu vers 0 (0 = main pilotee par la manette seule)
 bool Input_DaggerHeld();   // dagues en main : les deux mains suivent l animation
 void Input_SetHeavyHaptics(bool on);
 void Input_SetSwingDir(bool on);   // direction du coup d epee : touche de deplacement injectee selon le geste

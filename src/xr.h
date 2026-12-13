@@ -21,6 +21,9 @@ struct VrInput {
   bool bodyValid[2] = {}; float shoulder[2][3] = {}, elbow[2][3] = {};   // suivi du corps (XR_FB_body_tracking) : epaule et coude de chaque bras, espace LOCAL (m)
 };
 bool Xr_GetInput(VrInput* out);
+void Xr_SetStabilize(float s);              // 0..1 : suppression du tremblement des manettes
+void Xr_SetHandWeight(int hand, float w);   // 0..1 : inertie de la main (poids de l'arme tenue)
+void Xr_SetGripState(int s);   // libelle Grip : 0 deux mains libres, 1 gauche seule, 2 droite seule, 3 aucune
 void Xr_SetWristShield(bool on);   // bouclier en main : les jauges passent du dos de la main au devant du poing, face au joueur
 // Vibration de la manette (0 = gauche, 1 = droite) : amplitude 0..1, duree en ms. Appelable depuis n'importe quel thread.
 void Xr_Haptic(int hand, float amplitude, int ms);

@@ -222,8 +222,49 @@ static void ApplyHaptics() {
   }
 }
 
+// ---- Stabilisation et poids des mains : les poses des manettes sont filtrees a la source (mains, armes, visee, pointeur, gestes) ----
+// 1) stabilisation : passe-bas adaptatif (fort quand la main est presque immobile, quasi nul quand elle bouge vite) : supprime le tremblement ;
+// 2) poids : la main suit la manette avec une inertie (arme lourde = retard plus grand), avec un ecart maximal.
+static float g_stab = 0.5f, g_weight[2] = {0.f, 0.f};
+void Xr_SetStabilize(float s) { g_stab = s < 0.f ? 0.f : (s > 1.f ? 1.f : s); }
+void Xr_SetHandWeight(int h, float w) { g_weight[h & 1] = w < 0.f ? 0.f : (w > 1.f ? 1.f : w); }
+struct HandFilt { bool ok = false; float p[3], q[4], v = 0.f, om = 0.f, wp[3], wq[4]; };
+static float QAngle(const float a[4], const float b[4]) { float d = fabsf(a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]); return d >= 1.f ? 0.f : 2.f * acosf(d); }
+static void QNlerp(float o[4], const float to[4], float k) {
+  const float s = (o[0]*to[0] + o[1]*to[1] + o[2]*to[2] + o[3]*to[3]) < 0.f ? -1.f : 1.f;
+  float n = 0.f; for (int i = 0; i < 4; ++i) { o[i] += (to[i] * s - o[i]) * k; n += o[i] * o[i]; }
+  n = sqrtf(n); if (n > 1e-6f) for (int i = 0; i < 4; ++i) o[i] /= n;
+}
+static void FilterPose(HandFilt& f, float p[3], float q[4], float dt, float weight, bool aiming) {
+  if (!f.ok) { memcpy(f.p, p, 12); memcpy(f.q, q, 16); memcpy(f.wp, p, 12); memcpy(f.wq, q, 16); f.v = f.om = 0.f; f.ok = true; return; }
+  auto alpha = [dt](float hz) { const float tau = 1.f / (6.2831853f * hz); return dt / (dt + tau); };
+  if (g_stab > 0.001f) {
+    const float d[3] = { p[0]-f.p[0], p[1]-f.p[1], p[2]-f.p[2] };
+    const float kv = alpha(2.f);
+    f.v += (sqrtf(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]) / dt - f.v) * kv;
+    f.om += (QAngle(f.q, q) / dt - f.om) * kv;
+    float fmin = 12.f * powf(0.08f, g_stab); if (aiming) fmin *= 0.5f;   // gachette sollicitee : visee encore plus posee
+    const float kp = alpha(fmin + 20.f * f.v), kq = alpha(fmin + 6.f * f.om);
+    for (int i = 0; i < 3; ++i) f.p[i] += d[i] * kp;
+    QNlerp(f.q, q, kq);
+  } else { memcpy(f.p, p, 12); memcpy(f.q, q, 16); }
+  if (weight > 0.001f) {
+    const float k = 1.f - expf(-dt / (0.22f * weight));
+    for (int i = 0; i < 3; ++i) f.wp[i] += (f.p[i] - f.wp[i]) * k;
+    QNlerp(f.wq, f.q, k);
+    const float d[3] = { f.wp[0]-f.p[0], f.wp[1]-f.p[1], f.wp[2]-f.p[2] }; const float l = sqrtf(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+    if (l > 0.30f) for (int i = 0; i < 3; ++i) f.wp[i] = f.p[i] + d[i] * (0.30f / l);
+    const float an = QAngle(f.wq, f.q); if (an > 1.2f) QNlerp(f.wq, f.q, 1.f - 1.2f / an);
+  } else { memcpy(f.wp, f.p, 12); memcpy(f.wq, f.q, 16); }
+  memcpy(p, f.wp, 12); memcpy(q, f.wq, 16);
+}
+
 static void PollInput(XrTime t) {
   if (!g_inputOk) return;
+  static HandFilt fAim[2], fGrip[2]; static XrTime lastT = 0;
+  float dt = lastT ? (float)((t - lastT) * 1e-9) : 0.f; lastT = t;
+  if (dt > 0.2f) for (int h = 0; h < 2; ++h) fAim[h].ok = fGrip[h].ok = false;   // pause, chargement : on repart de la pose reelle
+  if (dt < 0.001f) dt = 0.001f;
   ApplyHaptics();
   XrActiveActionSet as{g_set, XR_NULL_PATH};
   XrActionsSyncInfo si{XR_TYPE_ACTIONS_SYNC_INFO}; si.countActiveActionSets = 1; si.activeActionSets = &as;
@@ -248,13 +289,15 @@ static void PollInput(XrTime t) {
       g_in.poseValid[h] = true;
       g_in.pos[h][0] = loc.pose.position.x; g_in.pos[h][1] = loc.pose.position.y; g_in.pos[h][2] = loc.pose.position.z;
       g_in.quat[h][0] = loc.pose.orientation.x; g_in.quat[h][1] = loc.pose.orientation.y; g_in.quat[h][2] = loc.pose.orientation.z; g_in.quat[h][3] = loc.pose.orientation.w;
-    }
+      FilterPose(fAim[h], g_in.pos[h], g_in.quat[h], dt, g_weight[h], g_in.trigger[h] > 0.1f);
+    } else fAim[h].ok = false;
     XrSpaceLocation gl{XR_TYPE_SPACE_LOCATION};
     if (g_gripSp[h] && XR_SUCCEEDED(xrLocateSpace(g_gripSp[h], g_space, t, &gl)) && (gl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
       g_in.gripValid[h] = true;
       g_in.gripPos[h][0] = gl.pose.position.x; g_in.gripPos[h][1] = gl.pose.position.y; g_in.gripPos[h][2] = gl.pose.position.z;
       g_in.gripQuat[h][0] = gl.pose.orientation.x; g_in.gripQuat[h][1] = gl.pose.orientation.y; g_in.gripQuat[h][2] = gl.pose.orientation.z; g_in.gripQuat[h][3] = gl.pose.orientation.w;
-    }
+      FilterPose(fGrip[h], g_in.gripPos[h], g_in.gripQuat[h], dt, g_weight[h], g_in.trigger[h] > 0.1f);
+    } else fGrip[h].ok = false;
   }
   XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO}; gi.action = g_aMenu;
   XrActionStateBoolean bv{XR_TYPE_ACTION_STATE_BOOLEAN};
@@ -824,8 +867,8 @@ static uint32_t AddWristLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
 static const UINT VG_S = 256;
 static Sc g_scVig; static XrCompositionLayerQuad g_vigQ;
 static bool g_vigOn = false; static float g_vigStr = 0.8f, g_vigClose = 0.7f, g_vigAct = 0.f, g_vigCur = 0.f;
-static int g_vigDrawn = -1;
-void Xr_SetVignette(bool on, float strength, float closing) { g_vigOn = on; g_vigStr = strength < 0.f ? 0.f : (strength > 1.f ? 1.f : strength); g_vigClose = closing < 0.f ? 0.f : (closing > 1.f ? 1.f : closing); }
+static int g_vigDrawn = -1;   // niveau deja dessine (-1 : a redessiner)
+void Xr_SetVignette(bool on, float strength, float closing) { g_vigDrawn = -1; g_vigOn = on; g_vigStr = strength < 0.f ? 0.f : (strength > 1.f ? 1.f : strength); g_vigClose = closing < 0.f ? 0.f : (closing > 1.f ? 1.f : closing); }
 void Xr_SetComfortActivity(float a) { g_vigAct = a < 0.f ? 0.f : (a > 1.f ? 1.f : a); }
 static uint32_t AddVignette(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   static DWORD last = 0; DWORD now = GetTickCount(); float dt = last ? (now - last) * 0.001f : 0.f; last = now; if (dt > 0.1f) dt = 0.1f;
@@ -837,10 +880,13 @@ static uint32_t AddVignette(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
   int lvl = (int)(g_vigCur * 32.f + 0.5f);
   if (lvl != g_vigDrawn) {
     static UINT32 px[VG_S * VG_S];
-    const float rc = 1.15f - 0.75f * g_vigClose * ((float)lvl / 32.f);   // rayon (0..1 = bord du quad) de la zone claire
+    // Rayon de la zone claire en degres depuis le centre du regard. Le Quest 3 ne montre qu'un peu plus de 50 deg : ouverte = 62 deg
+    // (rien de visible), fermee a fond = 48 - 22 x fermeture (35 deg au reglage 0,6), puis fondu au noir sur 14 deg.
+    const float ac = 62.f + ((48.f - 22.f * g_vigClose) - 62.f) * ((float)lvl / 32.f);
     for (UINT y = 0; y < VG_S; ++y) for (UINT x = 0; x < VG_S; ++x) {
       float dx = ((x + 0.5f) / VG_S - 0.5f) * 2.f, dy = ((y + 0.5f) / VG_S - 0.5f) * 2.f, r = sqrtf(dx * dx + dy * dy);
-      float t = (r - rc) / 0.35f; t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t); t = t * t * (3.f - 2.f * t);
+      const float ang = atanf(r * 3.f) * 57.29578f;   // quad de 3 m a 0,5 m : bord = 3 en tangente
+      float t = (ang - ac) / 14.f; t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t); t = t * t * (3.f - 2.f * t);
       px[y * VG_S + x] = ((UINT32)(t * g_vigStr * 255.f + 0.5f)) << 24;   // noir pre-multiplie
     }
     if (!FillSc(ctx, g_scVig, px, VG_S)) return n;
@@ -1056,12 +1102,25 @@ static uint32_t AddBladeBar(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
   return n;
 }
 // ---- Libelle "Grip" au-dessus de la main droite quand le jeu designe un objet utilisable (remplace le cadre du HUD du jeu) ----
-static const UINT TL_W = 256, TL_H = 96;
-static Sc g_scTgt; static XrCompositionLayerQuad g_tgtQ; static bool g_tgtFilled = false;
+static const UINT TL_W = 512, TL_H = 160;
+static Sc g_scTgt; static XrCompositionLayerQuad g_tgtQ; static int g_tgtDrawn = -1, g_gripState = 0;
+void Xr_SetGripState(int s) { g_gripState = s < 0 || s > 4 ? 0 : s; }
 static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
-  float tcx, tcy, tw, th; if (!View_AimTargetRect(&tcx, &tcy, &tw, &th) || g_pointing) return n;
+  if (g_pointing) return n;
+  float tcx = 0.f, tcy = 0.f, tw = 0.f, th = 0.f; const bool rect = View_AimTargetRect(&tcx, &tcy, &tw, &th);
+  wchar_t name[48]; const int kind = View_UseTarget(name, 48);
+  if (!rect && !kind) return n;
+  int state = g_gripState;
+  if (state == 4 && kind == 2) state = 1;   // on ne prend pas un PNJ par telekinesie : on lui parle de la main gauche
   if (!g_scTgt.h && !EnsureSc(g_scTgt, TL_W, TL_H, "libelle objet")) return n;
-  if (!g_tgtFilled) {
+  static wchar_t drawnName[48] = L"";
+  if (g_tgtDrawn != state || wcscmp(drawnName, name)) {
+    // sans nom : « Grip » seul ; avec nom : le nom, puis l'action entre parentheses
+    static const wchar_t* kAlone[5] = { L"Grip", L"Grip (gauche)", L"Grip (droite)", L"Aucune main libre", L"Télékinésie" };
+    static const wchar_t* kUnder[5] = { L"(grip)", L"(grip gauche)", L"(grip droit)", L"(aucune main libre)", L"(Télékinésie)" };
+    const bool named = name[0] != 0;
+    const wchar_t* l1 = named ? name : kAlone[state]; const wchar_t* l2 = named ? kUnder[state] : L"";
+    const int n1 = (int)wcslen(l1), n2 = (int)wcslen(l2), y1 = named ? 12 : 48, y2 = 86;
     HDC dc = CreateCompatibleDC(nullptr);
     BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = TL_W; bi.bmiHeader.biHeight = -(LONG)TL_H;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
@@ -1072,8 +1131,8 @@ static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLaye
     HFONT f = theme::MakeFont(52, true); HGDIOBJ of = SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT); SetTextAlign(dc, TA_CENTER | TA_TOP);
     SetTextColor(dc, RGB(255, 0, 0));   // contour (rouge = masque de contour)
-    for (int oy = -3; oy <= 3; oy += 3) for (int ox = -3; ox <= 3; ox += 3) if (ox || oy) TextOutA(dc, TL_W / 2 + ox, 18 + oy, "Grip", 4);
-    SetTextColor(dc, RGB(0, 255, 0)); TextOutA(dc, TL_W / 2, 18, "Grip", 4);
+    for (int oy = -3; oy <= 3; oy += 3) for (int ox = -3; ox <= 3; ox += 3) if (ox || oy) { TextOutW(dc, TL_W / 2 + ox, y1 + oy, l1, n1); TextOutW(dc, TL_W / 2 + ox, y2 + oy, l2, n2); }
+    SetTextColor(dc, RGB(0, 255, 0)); TextOutW(dc, TL_W / 2, y1, l1, n1); TextOutW(dc, TL_W / 2, y2, l2, n2);
     GdiFlush();
     static UINT32 px[TL_W * TL_H]; const UINT32* m = (const UINT32*)bits;
     for (UINT i = 0; i < TL_W * TL_H; ++i) {
@@ -1083,12 +1142,13 @@ static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLaye
     }
     SelectObject(dc, of); DeleteObject(f); SelectObject(dc, ob); DeleteObject(bmp); DeleteDC(dc);
     if (!FillSc(ctx, g_scTgt, px, TL_W)) return n;
-    g_tgtFilled = true;
+    g_tgtDrawn = state; wcscpy_s(drawnName, name);
   }
   // Libelle pose dans le monde, sur la direction de l'objet vu depuis la tete (le cadre du jeu donne sa position a l'ecran)
   if (!g_headValid) return n;
   const float hh = tanf(g_hmdHH > 0.1f ? g_hmdHH : 0.85f), hv = tanf(g_hmdHV > 0.1f ? g_hmdHV : 0.85f);
   const float asp = hh / hv;   // la vue 3D du jeu a l'aspect du champ de vision du casque
+  if (!rect) { tcx = 0.5f * asp; tcy = 0.58f; tw = asp * 0.5f / (1.4f * 2.f * hh); }   // PNJ : un peu sous le centre du regard, a 1,4 m
   float lx = (tcx - 0.5f * asp) / (0.5f * asp) * hh, ly = -(tcy - 0.5f) * 2.f * hv, lz = -1.f;
   float len = sqrtf(lx * lx + ly * ly + 1.f); lx /= len; ly /= len; lz /= len;
   float wFrac = (tw > 0.02f ? tw : 0.02f) / asp;
@@ -1103,7 +1163,7 @@ static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLaye
   L.subImage.swapchain = g_scTgt.h; L.subImage.imageRect = { {0, 0}, {(int32_t)TL_W, (int32_t)TL_H} };
   L.pose.orientation = { q[0], q[1], q[2], q[3] };
   L.pose.position = { g_headPos[0] + rx, g_headPos[1] + ry, g_headPos[2] + rz };
-  const float sw = 0.14f * sd; L.size = { sw, sw * (float)TL_H / (float)TL_W };
+  const float sw = 0.28f * sd; L.size = { sw, sw * (float)TL_H / (float)TL_W };
   layers[n++] = (const XrCompositionLayerBaseHeader*)&L;
   return n;
 }

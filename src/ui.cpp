@@ -18,7 +18,7 @@
 
 namespace dmvr {
 enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
-          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, N_ROWS = BLD0 + 10 };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
+          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
   { "Champ de vision (deg)",     false,  90, 150, 5,   L"Stereo", L"HFov",         130, "%.0f" },
@@ -53,17 +53,17 @@ static Row g_rows[N_ROWS] = {
   { "Armee droite : rotation X",     false,-180, 180, 5,   L"Hand",   L"ArmedRollR",     -65, "%.0f" },
   { "Armee droite : rotation Y",    false,-180, 180, 5,   L"Hand",   L"ArmedPitchR",    20, "%.0f" },
   { "Armee droite : rotation Z",      false,-180, 180, 5,   L"Hand",   L"ArmedYawR",      145, "%.0f" },
-  { "Arc en main : rotation X",      false,-180, 180, 5,   L"Bow",    L"HoldRotX",       0, "%.0f" },
-  { "Arc en main : rotation Y",      false,-180, 180, 5,   L"Bow",    L"HoldRotY",       30, "%.0f" },
-  { "Arc en main : rotation Z",      false,-180, 180, 5,   L"Bow",    L"HoldRotZ",       0, "%.0f" },
+  { "Rotation X",                    false,-180, 180, 5,   L"Bow",    L"HoldRotX",       0, "%.0f" },
+  { "Rotation Y",                    false,-180, 180, 5,   L"Bow",    L"HoldRotY",       30, "%.0f" },
+  { "Rotation Z",                    false,-180, 180, 5,   L"Bow",    L"HoldRotZ",       0, "%.0f" },
   { "Arc tire : rotation X",         false,-180, 180, 5,   L"Bow",    L"DrawRotX",       -10, "%.0f" },
   { "Arc tire : rotation Y",         false,-180, 180, 5,   L"Bow",    L"DrawRotY",       30, "%.0f" },
   { "Arc tire : rotation Z",         false,-180, 180, 5,   L"Bow",    L"DrawRotZ",       0, "%.0f" },
   { "Corde : recul sur la fleche (cm)", false, -40, 40, 1, L"Bow",   L"NockBack",       0, "%.0f" },
   { "Corde : main droite -> fleche (cm)", false, -20, 20, 0.5f, L"Bow", L"HandGap",      10, "%.1f" },
-  { "Arc : position X (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosX",           -0.5, "%.1f" },
-  { "Arc : position Y (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosY",           -0.5, "%.1f" },
-  { "Arc : position Z (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosZ",           1.5, "%.1f" },
+  { "Position X (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosX",           -0.5, "%.1f" },
+  { "Position Y (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosY",           -0.5, "%.1f" },
+  { "Position Z (cm)",         false, -20, 20, 0.5f, L"Bow",    L"PosZ",           1.5, "%.1f" },
   { "Jauges : position X (cm)",      false, -20, 20, 0.5f, L"Wrist", L"PosX",        -3.5f, "%.1f" },
   { "Jauges : position Y (cm)",      false, -20, 20, 0.5f, L"Wrist", L"PosY",          -6, "%.1f" },
   { "Jauges : position Z (cm)",      false, -20, 20, 0.5f, L"Wrist", L"PosZ",          -8, "%.1f" },
@@ -105,12 +105,12 @@ static Row g_rows[N_ROWS] = {
   { "Doigts : animation (grip / gachette)", true, 0, 1, 1, L"Fingers", L"Enabled", 1, "" },
   { "Doigts : inverser le sens de flexion", true, 0, 1, 1, L"Fingers", L"Invert", 0, "" },
   { "Doigts : amplitude (%)",        false,  40, 120, 10,  L"Fingers", L"Amplitude", 100, "%.0f" },
-  { "Epee : rotation X",             false,-180, 180, 5,   L"Sword",  L"RotX",          0, "%.0f" },
-  { "Epee : rotation Y",             false,-180, 180, 5,   L"Sword",  L"RotY",          0, "%.0f" },
-  { "Epee : rotation Z",             false,-180, 180, 5,   L"Sword",  L"RotZ",          0, "%.0f" },
-  { "Epee : position X (cm)",        false, -15, 15, 0.5f, L"Sword",  L"PosX",          0, "%.1f" },
-  { "Epee : position Y (cm)",        false, -15, 15, 0.5f, L"Sword",  L"PosY",          0, "%.1f" },
-  { "Epee : position Z (cm)",        false, -15, 15, 0.5f, L"Sword",  L"PosZ",          0, "%.1f" },
+  { "Rotation X",                    false,-180, 180, 5,   L"Sword",  L"RotX",          0, "%.0f" },
+  { "Rotation Y",                    false,-180, 180, 5,   L"Sword",  L"RotY",          0, "%.0f" },
+  { "Rotation Z",                    false,-180, 180, 5,   L"Sword",  L"RotZ",          0, "%.0f" },
+  { "Position X (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosX",          0, "%.1f" },
+  { "Position Y (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosY",          0, "%.1f" },
+  { "Position Z (cm)",               false, -15, 15, 0.5f, L"Sword",  L"PosZ",          0, "%.1f" },
   { "Bras : ajustement (%)",         false,  70, 140, 2,   L"Calib",  L"Adjust",      100, "%.0f" },
   { "Adapter la taille du personnage", true,  0,   1, 1,   L"Calib",  L"AdaptHeight",   1, "" },
   { "Epaules : sous les yeux (cm)",  false,   0,  35, 1,   L"Calib",  L"ShoulderDrop", 15, "%.0f" },
@@ -145,8 +145,43 @@ static Row g_rows[N_ROWS] = {
   { "Jauge epee : rotation Y (deg)", false, -180, 180, 1, L"Sword", L"GaugeRY", -90, "%.0f" },
   { "Jauge epee : rotation Z (deg)", false, -180, 180, 1, L"Sword", L"GaugeRZ", 0, "%.0f" },
   { "Jauge epee : taille (cm)", false, 3, 20, 0.5f, L"Sword", L"GaugeSize", 8, "%.1f" },
-  { "Attaque lourde : animation du jeu (test)", true, 0, 1, 1, L"Sword", L"HeavyAnim", 1, "" },
+  { "Attaque lourde : animation complete du jeu", true, 0, 1, 1, L"Sword", L"HeavyAnim", 1, "" },
+#define DMVR_WPN_ROWS(sec) \
+  { "Position X (cm)", false, -25, 25, 0.5f, sec, L"PosX", 0, "%.1f" }, \
+  { "Position Y (cm)", false, -25, 25, 0.5f, sec, L"PosY", 0, "%.1f" }, \
+  { "Position Z (cm)", false, -25, 25, 0.5f, sec, L"PosZ", 0, "%.1f" }, \
+  { "Rotation X",      false,-180, 180, 5,   sec, L"RotX", 0, "%.0f" }, \
+  { "Rotation Y",      false,-180, 180, 5,   sec, L"RotY", 0, "%.0f" }, \
+  { "Rotation Z",      false,-180, 180, 5,   sec, L"RotZ", 0, "%.0f" },
+  DMVR_WPN_ROWS(L"Dagger")
+  DMVR_WPN_ROWS(L"Staff")
+  DMVR_WPN_ROWS(L"Shield")
+  DMVR_WPN_ROWS(L"DaggerL")
+  { "Reglages avances",              true,    0,   1, 1,   L"Menu",   L"Advanced",       0, "" },
+  { "Parade : jusqu'a (cm sous les yeux)", false, 15, 70, 5, L"Shield", L"ParryBelow", 40, "%.0f" },
+  { "Depart depuis la main droite", true, 0, 1, 1, L"Spell", L"FromHand", 1, "" },
+  { "Avant (cm)",       false, -30, 60, 2, L"Spell", L"Forward", 10, "%.0f" },
+  { "Droite (cm)",      false, -30, 30, 1, L"Spell", L"Right", 0, "%.0f" },
+  { "Haut (cm)",        false, -30, 30, 1, L"Spell", L"Up", 0, "%.0f" },
+  { "Inclinaison vers le haut (deg)", false, -30, 30, 1, L"Spell", L"Pitch", 0, "%.0f" },
+  { "Deviation vers la droite (deg)", false, -30, 30, 1, L"Spell", L"Yaw", 0, "%.0f" },
+  { "Stabilisation des mains (%)", false, 0, 100, 5, L"Feel", L"Stabilize", 50, "%.0f" },
+  { "Poids : epee, hache, masse (%)", false, 0, 100, 5, L"Feel", L"WeightSword", 40, "%.0f" },
+  { "Poids : dagues (%)", false, 0, 100, 5, L"Feel", L"WeightDagger", 15, "%.0f" },
+  { "Poids : baton (%)", false, 0, 100, 5, L"Feel", L"WeightStaff", 35, "%.0f" },
+  { "Poids : bouclier (%)", false, 0, 100, 5, L"Feel", L"WeightShield", 30, "%.0f" },
+  { "Curseur fige au clic (menus)", true, 0, 1, 1, L"Feel", L"ClickLock", 1, "" },
+  { "Balancement de la tête en marchant", true, 0, 1, 1, L"Comfort", L"HeadBob", 0, "" },
 };
+// Reglages montres sans « Reglages avances » : ce qu'un joueur peut vouloir changer. Les reglages de placement des armes restent visibles.
+static bool Basic(int r) {
+  if ((r >= SWORD0 && r < SWORDP + 3) || (r >= WPN0 && r < WPN0 + 24) || (r >= SPL0 && r < SPL0 + 4) || (r >= WGT0 && r < WGT0 + 6) || (r >= BOW0 && r < BOW0 + 3) || (r >= BOWPOS && r < BOWPOS + 3)) return true;
+  static const int k[] = { FXAA, FXSHARP, HUDDIST, HUDW, HUDAIM, HUDGAME, MENUDIST, MENUW, SNAP, ROOM, COMF0, COMF0 + 1, COMF0 + 2, COMF0 + 3, COMF0 + 4,
+                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB };
+  for (int v : k) if (v == r) return true;
+  return false;
+}
+static bool Shown(int r) { return g_rows[ADV].val > 0.5f || Basic(r); }
 static_assert(sizeof(g_rows) / sizeof(g_rows[0]) == N_ROWS, "table des reglages != enum");
 static std::wstring g_ini;
 static bool g_calReq = false, g_calDirty = true; static int g_calTrig = 0; static float g_calAspect = 0.5625f; static int g_calState = 0, g_calHint = 0, g_calPct = 0; static float g_calCm = 0.f, g_reach = 0.f, g_height = 0.f; static bool g_standing = true;
@@ -154,8 +189,8 @@ static bool g_open = false, g_dirty = true, g_allowed = true, g_force = false;
 static const int kBtnW = 340, kBtnH = 84;
 
 // Onglets et sections repliables (accordeon : une seule section ouverte par onglet).
-static const char* kTabs[] = { "Annonces", "Affichage", "Mains", "Arc", "Commandes" };
-static const int N_TABS = 5;
+static const char* kTabs[] = { "Annonces", "Affichage", "Mains", "Armes", "Sorts", "Commandes" };
+static const int N_TABS = 6;
 static const int GRP_TEX = 6;   // section des textures HD (cible du lien des annonces)
 struct GSeg { const char* sub; int first, count; bool rst; };   // partie d'une section : sous-titre, lignes contigues, bouton de remise a 0
 struct Group { const char* title; int tab, nseg; GSeg seg[3]; bool strip, tex; };
@@ -165,6 +200,7 @@ static const Group g_groups[] = {
   { "HUD",                        1, 1, { { nullptr, HUDDIST, 9, false } }, true, false },
   { "Menus",                      1, 1, { { nullptr, MENUDIST, 3, false } }, true, false },
   { "Confort", 1, 3, { { nullptr, SNAP, 3, false }, { "Rotation fluide", COMF0, 2, false }, { "Vignette de confort", COMF0 + 2, 3, false } }, false, false },
+  { "Caméra en marchant", 1, 1, { { nullptr, HEADBOB, 1, false } }, false, false },
   { "Ressenti (vibrations, alertes)", 1, 1, { { nullptr, FEEL0, 4, false } }, true, false },
   { "Textures HD (pack optionnel)", 1, 0, {}, false, true },
   { "Main gauche (sans arme)",    2, 1, { { "Rotation", HAND0,     3, true } }, true, false },
@@ -172,19 +208,27 @@ static const Group g_groups[] = {
   { "Main gauche (avec arme)",    2, 1, { { "Rotation", HAND0 + 6, 3, true } }, true, false },
   { "Main droite (avec arme)",    2, 1, { { "Rotation", HAND0 + 9, 3, true } }, true, false },
   { "Doigts (grip = fermer, gachette = index)", 2, 1, { { nullptr, FING0, 3, false } }, false, false },
-  { "Epee", 2, 3, { { "Gestes", SWING0, 7, false }, { "Rotation dans la main", SWORD0, 3, true }, { "Position dans la main", SWORDP, 3, true } }, true, false },
+
   { "Jauges PV / mana",           2, 2, { { "Position et taille", WRIST0, 4, false }, { "Rotation", WRIST0 + 4, 3, true } }, true, false },
-  { "Epee : options des barres", 2, 2, { { nullptr, BLD0, 2, false }, { nullptr, BLD0 + 9, 1, false } }, false, false },
-  { "Epee : jauge de la main droite", 2, 1, { { nullptr, BLD0 + 2, 7, false } }, false, false },
+
   { "Taille et bras : ajustements", 2, 1, { { nullptr, ARM0, 6, false } }, false, false },
-  { "Arc en main",                3, 2, { { "Rotation", BOW0, 3, true }, { "Position dans la main", BOWPOS, 3, true } }, true, false },
-  { "Arc tire (corde tendue)",    3, 1, { { "Rotation", BOW0 + 3, 3, true } }, true, false },
-  { "Corde",                      3, 3, { { nullptr, NOCK, 2, false }, { "Tension", BOWFX0, 3, false }, { "Depart, direction et jauge", ARR0, 11, false } }, true, false },
-  { "Main gauche arc tendu",      3, 2, { { "Position", DHAND0, 3, true }, { "Rotation", DHAND0 + 3, 3, true } }, true, false },
-  { "Main droite arc tendu",      3, 2, { { "Position", DHAND0 + 6, 3, true }, { "Rotation", DHAND0 + 9, 3, true } }, true, false },
+  { "Epee, hache, masse",         3, 2, { { "Position dans la main", SWORDP, 3, true }, { "Rotation dans la main", SWORD0, 3, true } }, true, false },
+  { "Dague droite",               3, 2, { { "Position dans la main", WPN0, 3, true }, { "Rotation dans la main", WPN0 + 3, 3, true } }, true, false },
+  { "Dague gauche",               3, 2, { { "Position dans la main", WPN0 + 18, 3, true }, { "Rotation dans la main", WPN0 + 21, 3, true } }, true, false },
+  { "Baton",                      3, 2, { { "Position dans la main", WPN0 + 6, 3, true }, { "Rotation dans la main", WPN0 + 9, 3, true } }, true, false },
+  { "Bouclier",                   3, 3, { { "Position dans la main", WPN0 + 12, 3, true }, { "Rotation dans la main", WPN0 + 15, 3, true }, { "Parade", SHPAR, 1, false } }, true, false },
+  { "Arc",                        3, 3, { { "Position dans la main", BOWPOS, 3, true }, { "Rotation dans la main", BOW0, 3, true }, { "Tension", BOWFX0, 3, false } }, true, false },
+  { "Melee : gestes et attaques", 3, 3, { { nullptr, SWING0, 7, false }, { "Barre sur la lame", BLD0, 2, false }, { "Animation", BLD0 + 9, 1, false } }, true, false },
+  { "Melee : jauge de charge",    3, 1, { { nullptr, BLD0 + 2, 7, false } }, false, false },
+  { "Arc : corde, fleche et jauge", 3, 2, { { nullptr, NOCK, 2, false }, { "Depart, direction et jauge", ARR0, 11, false } }, true, false },
+  { "Arc tendu : arc",            3, 1, { { "Rotation", BOW0 + 3, 3, true } }, true, false },
+  { "Arc tendu : main gauche",    3, 2, { { "Position", DHAND0, 3, true }, { "Rotation", DHAND0 + 3, 3, true } }, true, false },
+  { "Arc tendu : main droite",    3, 2, { { "Position", DHAND0 + 6, 3, true }, { "Rotation", DHAND0 + 9, 3, true } }, true, false },
+  { "Stabilisation et poids des armes", 3, 1, { { nullptr, WGT0, 6, false } }, false, false },
+  { "Depart du sort (tous les sorts)", 4, 2, { { "Position par rapport a la main", SPL0, 4, false }, { "Direction", SPL0 + 4, 2, true } }, true, false },
 };
 static const int N_GROUPS = sizeof g_groups / sizeof g_groups[0];
-static int g_tab = 0, g_openGrp[N_TABS] = { -1, 0, 7, 15, -1 };
+static int g_tab = 0, g_openGrp[N_TABS] = { -1, 0, 13, 14, N_GROUPS - 1, -1 };
 
 // geometrie (pixels du panneau)
 static const int kTabY0 = 176, kTabY1 = 230, kTop = 242, kBot = UI_H - 80, kRowH = 58, kSlideH = 90, kSubH = 48, kRstH = 70, kToggleH = 58;
@@ -193,7 +237,7 @@ static RECT CloseRect() { return RECT{ 24, UI_H - 70, UI_W - 24, UI_H - 14 }; }
 static RECT TabRect(int t) { int w = (UI_W - 48) / N_TABS; return RECT{ 24 + t * w + 3, kTabY0, 24 + (t + 1) * w - 3, kTabY1 }; }
 
 // Liste affichee de l'onglet courant : en-tete de section, ligne de reglage, note (sections XYZ).
-enum { IT_HDR, IT_ROW, IT_NOTE, IT_TEX, IT_NEWS, IT_CTL, IT_CTLH, IT_CALIB, IT_SUB };
+enum { IT_HDR, IT_ROW, IT_NOTE, IT_TEX, IT_NEWS, IT_CTL, IT_CTLH, IT_CALIB, IT_SUB, IT_CHEAT };
 struct Item { int type, idx; };
 static Item g_items[64]; static int g_nItems = 0, g_scroll = 0;
 static int g_y[64]; static int g_nShown = 0;   // positions des elements affiches (depuis g_scroll)
@@ -201,7 +245,7 @@ static const int kTexH = 196;
 static const int kCtlH = 84, kCtlHdrH = 56, kCalH = 150;
 static int ItemH(const Item& it) {
   switch (it.type) {
-  case IT_NEWS: return kBot - kTop; case IT_CTL: return kCtlH; case IT_CALIB: return kCalH; case IT_CTLH: return kCtlHdrH;
+  case IT_NEWS: return kBot - kTop; case IT_CTL: return kCtlH; case IT_CALIB: case IT_CHEAT: return kCalH; case IT_CTLH: return kCtlHdrH;
   case IT_NOTE: return kRstH; case IT_TEX: return kTexH; case IT_SUB: return kSubH;
   case IT_ROW: return g_rows[it.idx].toggle ? kRowH : kSlideH;
   default: return kRowH;
@@ -217,9 +261,10 @@ static const Ctl kCtl[] = {
   { L"Stick droit bas", L"S'accroupir (reste actif jusqu'à un appui haut)." },
   { nullptr, L"Actions" },
   { L"Gâchette droite", L"Attaquer ; avec l'arc : encocher et tendre la corde, relâcher pour tirer. Sans arme ni sort : sert à fermer l'index." },
-  { L"Gâchette gauche", L"Parer, ou lancer un sort." },
-  { L"Grip gauche (ou droit sans épée)", L"Utiliser / ramasser l'objet visé (le « Grip » s'affiche dessus). Avec une épée, le grip droit autorise les coups : grip seul + geste = attaque, grip + gâchette = attaque lourde." },
-  { L"Grip gauche", L"Comme le grip droit, et referme la main gauche (animation des doigts)." },
+  { L"Gâchette gauche", L"Parer, ou tir secondaire d'un sort." },
+  { L"Sorts", L"La gâchette droite lance le sort, qui part de la main droite. Télékinésie : visez avec la main droite, grip droit pour prendre ; gâchette gauche pour poser." },
+  { L"Grip (main libre)", L"Utiliser, ramasser ou parler : le « Grip » indique la main libre à utiliser (les deux, gauche, droite). Les deux mains prises : rangez une arme." },
+  { L"Grip droit armé", L"Avec une arme de mêlée, il autorise les coups : grip + geste = attaque, grip + gâchette = attaque lourde." },
   { L"Bouton A", L"Mains vides : tirer avec la baliste (clic gauche du jeu)." },
   { L"Bouton B", L"Coup de pied." },
   { L"Bouton X", L"Inventaire." },
@@ -241,16 +286,22 @@ static const int N_CTL = sizeof kCtl / sizeof kCtl[0];
 static void BuildItems() {
   g_nItems = 0;
   if (g_tab == 0) { g_items[g_nItems++] = { IT_NEWS, 0 }; return; }
-  if (g_tab == 4) { for (int i = 0; i < N_CTL && g_nItems < 63; ++i) g_items[g_nItems++] = { kCtl[i].key ? IT_CTL : IT_CTLH, i }; return; }
+  if (g_tab == 5) { for (int i = 0; i < N_CTL && g_nItems < 63; ++i) g_items[g_nItems++] = { kCtl[i].key ? IT_CTL : IT_CTLH, i }; return; }
+  g_items[g_nItems++] = { IT_ROW, ADV };
   if (g_tab == 2) g_items[g_nItems++] = { IT_CALIB, 0 };
+  if (g_tab == 4 && g_rows[ADV].val > 0.5f) g_items[g_nItems++] = { IT_CHEAT, 0 };
+  auto visible = [](const GSeg& S) { for (int i = 0; i < S.count; ++i) if (Shown(S.first + i)) return true; return false; };
   for (int g = 0; g < N_GROUPS; ++g) {
     if (g_groups[g].tab != g_tab) continue;
+    bool any = g_groups[g].tex; for (int q = 0; q < g_groups[g].nseg; ++q) any = any || visible(g_groups[g].seg[q]);
+    if (!any || g_nItems >= 63) continue;
     g_items[g_nItems++] = { IT_HDR, g };
     if (g_openGrp[g_tab] != g) continue;
     for (int q = 0; q < g_groups[g].nseg; ++q) {
       const GSeg& S = g_groups[g].seg[q];
+      if (!visible(S)) continue;
       if (S.sub && g_nItems < 62) g_items[g_nItems++] = { IT_SUB, g * 4 + q };
-      for (int i = 0; i < S.count && g_nItems < 62; ++i) g_items[g_nItems++] = { IT_ROW, S.first + i };
+      for (int i = 0; i < S.count && g_nItems < 62; ++i) if (Shown(S.first + i)) g_items[g_nItems++] = { IT_ROW, S.first + i };
       if (S.rst && g_nItems < 62) g_items[g_nItems++] = { IT_NOTE, g * 4 + q };
     }
     if (g_groups[g].tex) g_items[g_nItems++] = { IT_TEX, g };
@@ -294,7 +345,7 @@ static RECT TexOnRect(int y) { return RECT{ 460, y + kTexH - 74, UI_W - 40, y + 
 static bool In(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
 // Cible pointee : genre + parametres
-enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB };
+enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB, K_CHEAT };
 struct Hit { int k = K_NONE, a = -1, b = -1; bool operator==(const Hit& o) const { return k == o.k && a == o.a && b == o.b; } };
 static Hit g_hover;
 
@@ -337,6 +388,11 @@ static void Apply() {
   Input_SetArrowPitch(g_rows[ARR0 + 3].val);
   Xr_SetBladeOn(g_rows[BLD0].val > 0.5f); Input_SetSwingDir(g_rows[BLD0 + 1].val > 0.5f);
   Input_SetHeavyAnim(g_rows[BLD0 + 9].val > 0.5f);
+  Input_SetShieldParry(g_rows[SHPAR].val * 0.01f);
+  Input_SetHeadBob(g_rows[HEADBOB].val > 0.5f);
+  Xr_SetStabilize(g_rows[WGT0].val * 0.01f);
+  Input_SetWeights(g_rows[WGT0 + 1].val * 0.01f, g_rows[WGT0 + 2].val * 0.01f, g_rows[WGT0 + 3].val * 0.01f, g_rows[WGT0 + 4].val * 0.01f, g_rows[WGT0 + 5].val > 0.5f);
+  View_SetSpellOrigin(g_rows[SPL0].val > 0.5f, g_rows[SPL0 + 1].val, g_rows[SPL0 + 2].val, g_rows[SPL0 + 3].val, g_rows[SPL0 + 4].val, g_rows[SPL0 + 5].val);
   Xr_SetBladePos(g_rows[BLD0 + 2].val, g_rows[BLD0 + 3].val, g_rows[BLD0 + 4].val, g_rows[BLD0 + 5].val, g_rows[BLD0 + 6].val, g_rows[BLD0 + 7].val, g_rows[BLD0 + 8].val);
   Xr_SetBowGaugePos(g_rows[GAU0].val, g_rows[GAU0 + 1].val, g_rows[GAU0 + 2].val, g_rows[GAU0 + 3].val, g_rows[GAU0 + 4].val, g_rows[GAU0 + 5].val, g_rows[GAU0 + 6].val);
   View_SetBowHandGap(g_rows[HANDGAP].val);
@@ -349,8 +405,8 @@ static void Apply() {
   View_SetHideWeaponArms(g_rows[HIDEARMS].val > 0.5f);
   View_SetUserReach(g_reach);
   View_SetUserEye(g_rows[ADAPT].val > 0.5f && g_standing && g_height > 0.5f ? g_height - 0.11f : 0.f);
-  View_SetSwordRot(g_rows[SWORD0].val, g_rows[SWORD0 + 1].val, g_rows[SWORD0 + 2].val);
-  View_SetSwordPos(g_rows[SWORDP].val, g_rows[SWORDP + 1].val, g_rows[SWORDP + 2].val);
+  View_SetWeaponAdj(0, g_rows[SWORD0].val, g_rows[SWORD0 + 1].val, g_rows[SWORD0 + 2].val, g_rows[SWORDP].val, g_rows[SWORDP + 1].val, g_rows[SWORDP + 2].val);
+  for (int k = 1; k < 5; ++k) { const Row* r = &g_rows[WPN0 + (k - 1) * 6]; View_SetWeaponAdj(k, r[3].val, r[4].val, r[5].val, r[0].val, r[1].val, r[2].val); }
   View_SetBowPos(g_rows[BOWPOS].val, g_rows[BOWPOS + 1].val, g_rows[BOWPOS + 2].val);
   { const Row* r = &g_rows[WRIST0]; Xr_SetWristLayout(r[0].val, r[1].val, r[2].val, r[3].val, r[4].val, r[5].val, r[6].val); }
 }
@@ -361,7 +417,12 @@ void Ui_Init(const wchar_t* iniPath) {
   { wchar_t b[32] = {}; GetPrivateProfileStringW(L"Calib", L"Reach", L"", b, 32, iniPath); if (b[0]) g_reach = (float)_wtof(b); GetPrivateProfileStringW(L"Calib", L"Height", L"", b, 32, iniPath); g_height = b[0] ? (float)_wtof(b) : 0.f; g_standing = GetPrivateProfileIntW(L"Calib", L"Standing", 1, iniPath) != 0; }
   for (int i = 0; i < N_ROWS; ++i) {
     wchar_t b[32] = {}; GetPrivateProfileStringW(g_rows[i].sec, g_rows[i].key, L"", b, 32, g_ini.c_str());
-    if (b[0]) g_rows[i].val = (float)_wtof(b); else Save(i);
+    if (b[0]) g_rows[i].val = (float)_wtof(b);
+    else {   // dagues : elles utilisaient jusqu'ici les reglages de l'epee, on les reprend
+      if (i >= WPN0 && i < WPN0 + 6) g_rows[i].val = g_rows[i < WPN0 + 3 ? SWORDP + (i - WPN0) : SWORD0 + (i - WPN0 - 3)].val;
+      if (i >= WPN0 + 18 && i < WPN0 + 24) g_rows[i].val = g_rows[i - 18].val;   // dague gauche : part des reglages deja faits pour les dagues
+      Save(i);
+    }
   }
   Apply();
 }
@@ -401,6 +462,7 @@ static Hit HitTest(float u, float v) {
     const Item& it = g_items[g_scroll + s]; int yy = g_y[s];
     if (it.type == IT_NEWS) { if (In(NewsGoRect(yy), x, y)) { h.k = K_NEWSGO; return h; } if (In(NewsWebRect(yy), x, y)) { h.k = K_NEWSWEB; return h; } if (In(NewsDevRect(yy), x, y)) { h.k = K_NEWSDEV; return h; } }
     else if (it.type == IT_CALIB) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CALIB; return h; } }
+    else if (it.type == IT_CHEAT) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CHEAT; return h; } }
     else if (it.type == IT_HDR) { if (In(RECT{ 16, yy + 3, kIR, yy + kRowH - 3 }, x, y)) { h.k = K_HDR; h.a = it.idx; return h; } }
     else if (it.type == IT_NOTE) { if (In(ResetRect(yy), x, y)) { h.k = K_RESET; h.a = it.idx; return h; } }
     else if (it.type == IT_TEX) {
@@ -440,6 +502,7 @@ void Ui_Click(float u, float v) {
   case K_NEWSGO: g_tab = 1; g_openGrp[1] = GRP_TEX; g_scroll = 0; g_dirty = true;
     { Layout(); for (int k = 0; k < g_nItems; ++k) if (g_items[k].type == IT_HDR && g_items[k].idx == GRP_TEX) { g_scroll = k; break; } }
     return;
+  case K_CHEAT: Input_CheatSkillPoints(10); g_dirty = true; return;
   case K_CALIB: g_calReq = true; Log("UI: calibrage des bras demande"); return;
   case K_NEWSDEV: Log("UI: ouverture de la page GitHub du developpeur"); ShellExecuteW(nullptr, L"open", kDevUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
   case K_NEWSWEB: Log("UI: ouverture de la page Nexus Mods des textures"); ShellExecuteW(nullptr, L"open", kNexusUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
@@ -615,6 +678,15 @@ bool Ui_Render(UINT32* px) {
       RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CALIB;
       Button(dc, rb, h); SelectObject(dc, fL);
       TxtW(dc, g_reach > 0.f ? L"Refaire le calibrage" : L"Lancer le calibrage", rb, DT_CENTER, h ? cHi : cText, 1);
+    } else if (it.type == IT_CHEAT) {   // triche : points de competence pour essayer les sorts
+      RECT r{ 16, y + 6, kIR, y + kCalH - 6 };
+      Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
+      SelectObject(dc, fH); Txt(dc, "Triche : competences", RECT{ 36, y + 10, UI_W - 30, y + 52 }, DT_LEFT, cHi);
+      SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
+      DrawTextA(dc, "A utiliser en jeu, puis depensez-les dans la fiche de personnage.", -1, &(RECT{ 40, y + 50, UI_W - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
+      RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CHEAT;
+      Button(dc, rb, h); SelectObject(dc, fL);
+      TxtW(dc, L"Ajouter 10 points de compétence", rb, DT_CENTER, h ? cHi : cText, 1);
     } else if (it.type == IT_CTLH) {   // titre de section des commandes
       RECT r{ 16, y + 6, kIR, y + kCtlHdrH - 4 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
