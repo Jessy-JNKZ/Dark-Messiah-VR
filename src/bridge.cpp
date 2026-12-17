@@ -35,6 +35,7 @@ static double g_accMs = 0; static unsigned g_accN = 0;
 static ComPtr<ID3D11Device> g_d3d11;
 static ComPtr<ID3D11DeviceContext> g_ctx;
 static ComPtr<ID3D11Texture2D> g_rbTex, g_hudTex, g_eyeTex[2];
+static bool g_hudBlank = false;   // la texture du HUD contient deja l'image vide
 // -- FXAA (anticrenelage post-traitement applique a chaque oeil, pas au HUD) --
 static bool g_fxaaCfg = true, g_fxaaOk = false, g_fxaaTried = false;
 static float g_fxaaStrength = 1.0f, g_fxaaThr = 0.05f, g_fxaaSharp = 1.0f;
@@ -354,6 +355,7 @@ static bool Init(IDirect3DDevice9* dev, const D3DSURFACE_DESC& sd) {
   d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   HRESULT hr = g_d3d11->CreateTexture2D(&d, nullptr, g_rbTex.ReleaseAndGetAddressOf());
   if (SUCCEEDED(hr)) hr = g_d3d11->CreateTexture2D(&d, nullptr, g_hudTex.ReleaseAndGetAddressOf());
+  g_hudBlank = false;
   for (int e = 0; SUCCEEDED(hr) && e < 2; ++e) hr = g_d3d11->CreateTexture2D(&d, nullptr, g_eyeTex[e].ReleaseAndGetAddressOf());
   Log("Bridge: textures D3D11 %ux%u BGRA (menu, HUD, 2 yeux) -> hr=0x%08lX", d.Width, d.Height, (unsigned long)hr);
   g_hudTmp.assign((size_t)sd.Width * sd.Height, 0);
@@ -606,6 +608,12 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
       g_nz = g_nzA = 0;
     }
   }
+  // En jeu, le HUD du jeu est entierement masque : l'image vide (7,5 Mo) n'est envoyee qu'une fois, pas a chaque paire.
+  if (g_beltGrab && !g_gameBars && !(HeavyBarOn() && g_heavyCharge >= 0.f)) {
+    if (!g_hudBlank) { memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4); g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0); g_hudBlank = true; }
+    return;
+  }
+  g_hudBlank = false;
   if (g_alphaMode == 1 && !g_hudFix) {   // HUD brut (sans correction)
     const bool hideRaw = g_beltGrab && !g_gameBars;
     if (hideRaw || (HeavyBarOn() && g_heavyCharge >= 0.f)) {   // HUD du jeu masque en jeu et/ou indicateur : copie puis retouches

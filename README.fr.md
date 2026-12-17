@@ -128,6 +128,7 @@
 
 ### Dernières nouveautés
 
+- DXVK pris en charge en option pour plus d'images par seconde
 - Bien plus d'images en extérieur : une recherche de commande répétée par le jeu est désormais mémorisée (de 42 à 55-58 paires d'images/s à un endroit testé)
 - Option « Eau simple » (sans reflets), activée par défaut, onglet Affichage
 - Maintenir X pour filmer un GIF animé de la vue du casque (dossier `clips` du mod)
@@ -253,6 +254,16 @@ Le pack de textures HD **n'est pas** inclus dans ce projet et **n'est pas néces
 - `Spells and etc.`
 
 > Faites d'abord une sauvegarde de votre jeu (au moins du dossier `mm`). Le pack pèse plusieurs gigaoctets.
+
+### Optionnel : DXVK (plus d'images par seconde)
+
+[DXVK](https://github.com/doitsujin/dxvk) traduit les appels DirectX 9 du jeu en Vulkan. Il n'est **pas** inclus et **pas nécessaire**, mais il aide beaucoup, car le jeu est limité par le processeur : à un endroit testé en extérieur, on est passé de 59-62 à **72** paires d'images par seconde (RTX 4070, Ryzen 7 5800X3D ; le résultat dépend de la machine).
+
+1. Téléchargez la dernière archive (`dxvk-x.y.z.tar.gz`) sur la [page officielle des versions de DXVK](https://github.com/doitsujin/dxvk/releases) et extrayez-la. Testé avec la **3.2.1**.
+2. Copiez **`x32\d3d9.dll`** (32 bits, pas `x64`) à côté de `mm.exe`, dans le dossier du jeu.
+3. Lancez le jeu comme d'habitude. Quelques à-coups la première fois qu'un effet apparaît sont normaux.
+
+Le mod désactive pour ce jeu la couche Vulkan de la surcouche Steam, qui le faisait sinon planter à la première image avec DXVK. Pour revenir en arrière, supprimez `d3d9.dll` du dossier du jeu.
 
 ### 5. Lancer le jeu en VR
 

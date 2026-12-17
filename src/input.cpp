@@ -74,7 +74,7 @@ static bool EngineLoading() {
 }
 // Balancement de tete : cvars du jeu, envoyees une fois la partie chargee (puis a chaque changement du reglage).
 static int g_bobWant = 0, g_bobSent = -1;
-static int g_waterWant = 1, g_waterSent = -1;
+static int g_waterWant = 1;
 void Input_SetFastWater(bool on) { g_waterWant = on ? 1 : 0; }
 void Input_SetHeadBob(bool on) { g_bobWant = on ? 1 : 0; }
 // commandes console de l'ini ([Render] ExtraCmds, separees par ;) : envoyees avec le reglage ci-dessus, a chaque chargement
@@ -82,9 +82,9 @@ static char g_extraCmds[260] = {};
 void Input_SetExtraCmds(const char* c) { if (c && *c) sprintf_s(g_extraCmds, "%.256s\n", c); else g_extraCmds[0] = 0; }
 static void SendHeadBob() {
   static DWORD since = 0;
-  if (EngineConnected() != 1 || EngineLoading()) { since = 0; g_bobSent = g_waterSent = -1; return; }
+  if (EngineConnected() != 1 || EngineLoading()) { since = 0; g_bobSent = -1; return; }
   if (!since) since = GetTickCount();
-  if ((g_bobSent == g_bobWant && g_waterSent == g_waterWant) || GetTickCount() - since < 2000) return;
+  if (g_bobSent == g_bobWant || GetTickCount() - since < 2000) return;
   __try {
     void** vt = *reinterpret_cast<void***>(g_engine);
     void* fn = vt[9];
@@ -92,11 +92,6 @@ static void SendHeadBob() {
     char cmd[128]; sprintf_s(cmd, "mm_headbobbing %d;arx_head_bobbing %d\n", g_bobWant, g_bobWant);
     ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, cmd);
     g_bobSent = g_bobWant;
-    if (g_waterSent != g_waterWant) {   // le changement recharge les materiaux : seulement quand le reglage change ou apres un chargement
-      char w[96]; sprintf_s(w, "r_waterforceexpensive %d;r_waterforcereflectentities %d\n", !g_waterWant, !g_waterWant);
-      ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, w);
-      g_waterSent = g_waterWant; Log("Input: eau %s", g_waterWant ? "simple (sans reflets)" : "complete");
-    }
     if (g_extraCmds[0]) { ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, g_extraCmds); Log("Input: commandes de l'ini envoyees : %s", g_extraCmds); }
     Log("Input: balancement de tete du jeu %s", g_bobWant ? "active" : "coupe");
   } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -236,7 +231,7 @@ static void InstallCmdCache() {   // une fois le moteur charge
 struct BenchStep { const char* name; const char* on; const char* off; };
 static const BenchStep kBench[] = {
   { "reference",              "", "" },
-  { "sans la memorisation des commandes", "", "" },
+  { "sans synchro materielle",  "mat_forcehardwaresync 0", "mat_forcehardwaresync 1" },
   { "reference (fin)",        "", "" },
 };
 static const int kBenchN = (int)(sizeof kBench / sizeof kBench[0]);
@@ -257,7 +252,7 @@ static void BenchStop(const char* why) {
   g_cmdCache = true;
   ProfStop();
   if (g_bench >= 0 && kBench[g_bench].off[0]) BenchCmd(kBench[g_bench].off);
-  BenchCmd("sv_cheats 0"); g_bench = -2; g_waterSent = -1; Log("Perf: mesure %s, reglages du jeu retablis", why);
+  BenchCmd("sv_cheats 0"); g_bench = -2; Log("Perf: mesure %s, reglages du jeu retablis", why);
 }
 void Input_BenchFrame(double gameMs, double totalMs) {
   if (g_bench == -2) return;
@@ -267,20 +262,20 @@ void Input_BenchFrame(double gameMs, double totalMs) {
     if (g_pointingNow || EngineConnected() != 1 || EngineLoading()) { g_benchT = now; return; }
     if (now - g_benchT < 4000) return;
     BenchCmd("sv_cheats 1"); g_bench = 0; g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; Xr_Haptic(0, 1.f, 400); Xr_Haptic(1, 1.f, 400); Log("Perf: mesure demarree");
+    if (g_origFindCmd) { void* cv = g_origFindCmd("mat_forcehardwaresync"); if (cv) Log("Perf: mat_forcehardwaresync vaut %d avant la mesure", *reinterpret_cast<int*>(*reinterpret_cast<BYTE**>((BYTE*)cv + 0x18) + 0x2C)); else Log("Perf: mat_forcehardwaresync introuvable"); }
     return;
   }
   const DWORD dt = now - g_benchT;
   // Un changement de reglage peut recharger les materiaux (plusieurs secondes) : on repart apres chaque a-coup.
   if (totalMs > 200.0) { g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; return; }
   if (dt < 3000) { g_bDip = View_DipTotal(); return; }   // le temps que le reglage prenne effet
-  g_cmdCache = g_bench != 1;   // etape 1 : sans le correctif, pour mesurer son effet
   if (g_bench == 0) ProfStart();
   g_bSum += gameMs; g_bTot += totalMs; ++g_bN;
   if (dt < (g_bench == 0 ? 11000 : 7000)) return;
   ProfStop();
   Log("Perf: MESURE %-32s jeu %.2f ms | image %.2f ms (%.0f paires/s) | %ld dessins/image", kBench[g_bench].name, g_bSum / g_bN, g_bTot / g_bN, 500.0 * g_bN / g_bTot, (View_DipTotal() - g_bDip) / g_bN);
   if (kBench[g_bench].off[0]) BenchCmd(kBench[g_bench].off);
-  if (++g_bench >= kBenchN) { g_bench = -1; BenchCmd("sv_cheats 0"); g_bench = -2; g_waterSent = -1; Log("Perf: mesure terminee"); Xr_Haptic(0, 1.f, 500); Xr_Haptic(1, 1.f, 500); return; }
+  if (++g_bench >= kBenchN) { g_bench = -1; BenchCmd("sv_cheats 0"); g_bench = -2; Log("Perf: mesure terminee"); Xr_Haptic(0, 1.f, 500); Xr_Haptic(1, 1.f, 500); return; }
   if (kBench[g_bench].on[0]) BenchCmd(kBench[g_bench].on);
   g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; Xr_Haptic(1, 0.3f, 40);
 }
@@ -728,7 +723,28 @@ static bool CalibTick(const VrInput& in, bool menusOnly) {
   return true;
 }
 
+// Eau : le changement de reglage recharge les materiaux (gel visible). On compare avec la valeur du jeu et on n'envoie que si elle
+// differe, des le menu principal et pendant les chargements, au lieu de renvoyer le reglage apres chaque chargement.
+static void SendWater() {
+  static void* cv[2] = {}; static DWORD sent = 0;
+  if (g_bench >= 0 || !g_origFindCmd || !Engine() || (sent && GetTickCount() - sent < 1000)) return;
+  __try {
+    if (!cv[0]) cv[0] = g_origFindCmd("r_waterforceexpensive");
+    if (!cv[1]) cv[1] = g_origFindCmd("r_waterforcereflectentities");
+    if (!cv[0] || !cv[1]) return;
+    const int want = g_waterWant ? 0 : 1; bool diff = false;
+    for (int i = 0; i < 2; ++i) diff |= *reinterpret_cast<int*>(*reinterpret_cast<BYTE**>((BYTE*)cv[i] + 0x18) + 0x2C) != want;   // ConVar : parent, valeur entiere
+    if (!diff) return;
+    void* fn = (*reinterpret_cast<void***>(g_engine))[9];
+    if (*(DWORD*)fn != 0x0424448B) return;
+    char w[96]; sprintf_s(w, "r_waterforceexpensive %d;r_waterforcereflectentities %d\n", want, want);
+    ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, w);
+    sent = GetTickCount(); Log("Input: eau %s", g_waterWant ? "simple (sans reflets)" : "complete");
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 void Input_Tick() {
+  InstallCmdCache();
+  SendWater();
   SendHeadBob();
   FitTick();
   if (!g_on) return;

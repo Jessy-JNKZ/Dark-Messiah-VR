@@ -708,6 +708,8 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
     Log("=== Dark Messiah VR - Jalon 6 (build %s %s) ===", __DATE__, __TIME__);
     Log("Process: %ls (pid %lu)", exe, GetCurrentProcessId());
     Log("Mod dir: %ls", ModDir().c_str());
+    // DXVK (d3d9.dll a cote de mm.exe) : la couche Vulkan de la surcouche Steam faisait planter a la premiere image -> desactivee pour ce jeu.
+    SetEnvironmentVariableW(L"DISABLE_VK_LAYER_VALVE_steam_overlay_1", L"1");
     LoadConfig();
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK) { Log("MH_Initialize a echoue: %s", MH_StatusToString(s)); break; }

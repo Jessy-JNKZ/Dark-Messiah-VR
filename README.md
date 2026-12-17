@@ -128,6 +128,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 ### Latest changes
 
+- DXVK supported as an optional install for a better frame rate
 - Much better frame rate outdoors: the game's uncached console-variable lookup is now cached (42 to 55-58 frame pairs/s at one test spot)
 - "Simple water" option (no reflections), on by default, under Display
 - Hold X to record an animated GIF of the headset view (saved in the mod's `clips` folder)
@@ -253,6 +254,16 @@ The HD texture pack is **not** included in this project and is **not required**.
 - `Spells and etc.`
 
 > Make a backup of your game (or at least the `mm` folder) first. The pack weighs several gigabytes.
+
+### Optional: DXVK (better frame rate)
+
+[DXVK](https://github.com/doitsujin/dxvk) translates the game's DirectX 9 calls to Vulkan. It is **not** included and **not required**, but it helps a lot because the game is limited by the processor: at one outdoor test spot it went from 59-62 to **72** frame pairs per second (RTX 4070, Ryzen 7 5800X3D; results will vary).
+
+1. Download the latest archive (`dxvk-x.y.z.tar.gz`) from the [official DXVK releases](https://github.com/doitsujin/dxvk/releases) and extract it. Tested with **3.2.1**.
+2. Copy **`x32\d3d9.dll`** (32-bit, not `x64`) next to `mm.exe`, in the game folder.
+3. Launch the game as usual. A few short stutters the first time an effect appears are normal.
+
+The mod turns off the Steam overlay's Vulkan layer for this game, which otherwise crashed it at the first frame with DXVK. To go back, delete `d3d9.dll` from the game folder.
 
 ### 5. Launch the game in VR
 
