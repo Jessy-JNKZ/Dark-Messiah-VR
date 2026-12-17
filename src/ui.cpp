@@ -18,7 +18,7 @@
 
 namespace dmvr {
 enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
-          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
+          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, FASTWATER, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
   { "Champ de vision (deg)",     false,  90, 150, 5,   L"Stereo", L"HFov",         130, "%.0f" },
@@ -173,12 +173,13 @@ static Row g_rows[N_ROWS] = {
   { "Poids : bouclier (%)", false, 0, 100, 5, L"Feel", L"WeightShield", 30, "%.0f" },
   { "Curseur fige au clic (menus)", true, 0, 1, 1, L"Feel", L"ClickLock", 1, "" },
   { "Balancement de la tête en marchant", true, 0, 1, 1, L"Comfort", L"HeadBob", 0, "" },
+  { "Eau simple, sans reflets (plus fluide)", true, 0, 1, 1, L"Render", L"FastWater", 1, "" },
 };
 // Reglages montres sans « Reglages avances » : ce qu'un joueur peut vouloir changer. Les reglages de placement des armes restent visibles.
 static bool Basic(int r) {
   if ((r >= SWORD0 && r < SWORDP + 3) || (r >= WPN0 && r < WPN0 + 24) || (r >= SPL0 && r < SPL0 + 4) || (r >= WGT0 && r < WGT0 + 6) || (r >= BOW0 && r < BOW0 + 3) || (r >= BOWPOS && r < BOWPOS + 3)) return true;
   static const int k[] = { FXAA, FXSHARP, HUDDIST, HUDW, HUDAIM, HUDGAME, MENUDIST, MENUW, SNAP, ROOM, COMF0, COMF0 + 1, COMF0 + 2, COMF0 + 3, COMF0 + 4,
-                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB, SPELLB };
+                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB, SPELLB, FASTWATER };
   for (int v : k) if (v == r) return true;
   return false;
 }
@@ -228,6 +229,7 @@ static const Group g_groups[] = {
   { "Arc tendu : main droite",    3, 2, { { "Position", DHAND0 + 6, 3, true }, { "Rotation", DHAND0 + 9, 3, true } }, true, false },
   { "Stabilisation et poids des armes", 3, 1, { { nullptr, WGT0, 6, false } }, false, false },
   { "Depart du sort (tous les sorts)", 4, 2, { { "Position par rapport a la main", SPL0, 4, false }, { "Direction", SPL0 + 4, 2, true } }, true, false },
+  { "Performances en exterieur", 1, 1, { { nullptr, FASTWATER, 1, false } }, false, false },
 };
 static const int N_GROUPS = sizeof g_groups / sizeof g_groups[0];
 static int g_tab = 0, g_openGrp[N_TABS] = { -1, 0, 13, 14, N_GROUPS - 1, -1 };
@@ -269,7 +271,7 @@ static const Ctl kCtl[] = {
   { L"Grip droit armé", L"Avec une arme de mêlée, il autorise les coups : grip + geste = attaque, grip + gâchette = attaque lourde." },
   { L"Bouton A", L"Mains vides : tirer avec la baliste (clic gauche du jeu)." },
   { L"Bouton B", L"Coup de pied." },
-  { L"Bouton X", L"Inventaire." },
+  { L"Bouton X", L"Appui bref : inventaire. Maintenu : filmer un GIF." },
   { L"Bouton Y", L"Journal." },
   { L"Bouton Menu", L"Pause / menu du jeu." },
   { L"Clic stick droit", L"Appui bref : change la main de visée. Appui long : roue d'objets, la main droite choisit la case, on relâche pour valider." },
@@ -291,7 +293,7 @@ static void BuildItems() {
   if (g_tab == 5) { for (int i = 0; i < N_CTL && g_nItems < 63; ++i) g_items[g_nItems++] = { kCtl[i].key ? IT_CTL : IT_CTLH, i }; return; }
   g_items[g_nItems++] = { IT_ROW, ADV };
   if (g_tab == 2) g_items[g_nItems++] = { IT_CALIB, 0 };
-  if (g_tab == 4 && g_rows[ADV].val > 0.5f) g_items[g_nItems++] = { IT_CHEAT, 0 };
+  if (g_tab == 4 && g_rows[ADV].val > 0.5f) { g_items[g_nItems++] = { IT_CHEAT, 1 }; g_items[g_nItems++] = { IT_CHEAT, 0 }; }
   auto visible = [](const GSeg& S) { for (int i = 0; i < S.count; ++i) if (Shown(S.first + i)) return true; return false; };
   for (int g = 0; g < N_GROUPS; ++g) {
     if (g_groups[g].tab != g_tab) continue;
@@ -393,6 +395,7 @@ static void Apply() {
   Input_SetHeavyAnim(g_rows[BLD0 + 9].val > 0.5f);
   Input_SetShieldParry(g_rows[SHPAR].val * 0.01f);
   Input_SetHeadBob(g_rows[HEADBOB].val > 0.5f);
+  Input_SetFastWater(g_rows[FASTWATER].val > 0.5f);
   Xr_SetStabilize(g_rows[WGT0].val * 0.01f);
   Input_SetWeights(g_rows[WGT0 + 1].val * 0.01f, g_rows[WGT0 + 2].val * 0.01f, g_rows[WGT0 + 3].val * 0.01f, g_rows[WGT0 + 4].val * 0.01f, g_rows[WGT0 + 5].val > 0.5f);
   View_SetSpellOrigin(g_rows[SPL0].val > 0.5f, g_rows[SPL0 + 1].val, g_rows[SPL0 + 2].val, g_rows[SPL0 + 3].val, g_rows[SPL0 + 4].val, g_rows[SPL0 + 5].val);
@@ -444,6 +447,7 @@ void Ui_SaveReach(float m, bool standing, float heightM) {
 static bool g_supp = false;   // cinematique / chargement : le panneau n est jamais affiche
 void Ui_SetSuppressed(bool on) { if (on != g_supp) { g_supp = on; g_force = false; g_open = false; g_dirty = true; } }
 bool Ui_Suppressed() { return g_supp; }
+void Ui_Close() { g_force = false; g_open = false; g_dirty = true; }
 bool Ui_Visible() { return !g_supp && (g_allowed || g_force); }
 bool Ui_IsOpen() { return g_supp ? false : (g_allowed ? true : g_force); }   // hors menus (inventaire) : le panneau n'apparait que sur demande, directement ouvert
 void Ui_ViewSize(int* w, int* h) { if (Ui_IsOpen()) { *w = UI_W; *h = UI_H; } else { *w = kBtnW; *h = kBtnH; } }
@@ -463,7 +467,7 @@ static Hit HitTest(float u, float v) {
     const Item& it = g_items[g_scroll + s]; int yy = g_y[s];
     if (it.type == IT_NEWS) { if (In(NewsGoRect(yy), x, y)) { h.k = K_NEWSGO; return h; } if (In(NewsWebRect(yy), x, y)) { h.k = K_NEWSWEB; return h; } if (In(NewsDevRect(yy), x, y)) { h.k = K_NEWSDEV; return h; } }
     else if (it.type == IT_CALIB) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CALIB; return h; } }
-    else if (it.type == IT_CHEAT) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CHEAT; return h; } }
+    else if (it.type == IT_CHEAT) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CHEAT; h.a = it.idx; return h; } }
     else if (it.type == IT_HDR) { if (In(RECT{ 16, yy + 3, kIR, yy + kRowH - 3 }, x, y)) { h.k = K_HDR; h.a = it.idx; return h; } }
     else if (it.type == IT_NOTE) { if (In(ResetRect(yy), x, y)) { h.k = K_RESET; h.a = it.idx; return h; } if (In(DefRect(yy), x, y)) { h.k = K_DEFAULT; h.a = it.idx; return h; } }
     else if (it.type == IT_TEX) {
@@ -503,7 +507,7 @@ void Ui_Click(float u, float v) {
   case K_NEWSGO: g_tab = 1; g_openGrp[1] = GRP_TEX; g_scroll = 0; g_dirty = true;
     { Layout(); for (int k = 0; k < g_nItems; ++k) if (g_items[k].type == IT_HDR && g_items[k].idx == GRP_TEX) { g_scroll = k; break; } }
     return;
-  case K_CHEAT: Input_CheatSkillPoints(10); g_dirty = true; return;
+  case K_CHEAT: if (h.a == 1) Input_StartBench(); else Input_CheatSkillPoints(10); g_dirty = true; return;
   case K_CALIB: g_calReq = true; Log("UI: calibrage des bras demande"); return;
   case K_NEWSDEV: Log("UI: ouverture de la page GitHub du developpeur"); ShellExecuteW(nullptr, L"open", kDevUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
   case K_NEWSWEB: Log("UI: ouverture de la page Nexus Mods des textures"); ShellExecuteW(nullptr, L"open", kNexusUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
@@ -686,12 +690,12 @@ bool Ui_Render(UINT32* px) {
     } else if (it.type == IT_CHEAT) {   // triche : points de competence pour essayer les sorts
       RECT r{ 16, y + 6, kIR, y + kCalH - 6 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
-      SelectObject(dc, fH); Txt(dc, "Triche : competences", RECT{ 36, y + 10, UI_W - 30, y + 52 }, DT_LEFT, cHi);
+      SelectObject(dc, fH); Txt(dc, it.idx == 1 ? "Performances" : "Triche : competences", RECT{ 36, y + 10, UI_W - 30, y + 52 }, DT_LEFT, cHi);
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
-      DrawTextA(dc, "A utiliser en jeu, puis depensez-les dans la fiche de personnage.", -1, &(RECT{ 40, y + 50, UI_W - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
-      RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CHEAT;
+      DrawTextA(dc, it.idx == 1 ? "Fermez le menu et restez immobile : 30 s, forte vibration a la fin." : "A utiliser en jeu, puis depensez-les dans la fiche de personnage.", -1, &(RECT{ 40, y + 50, UI_W - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
+      RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CHEAT && g_hover.a == it.idx;
       Button(dc, rb, h); SelectObject(dc, fL);
-      TxtW(dc, L"Ajouter 10 points de compétence", rb, DT_CENTER, h ? cHi : cText, 1);
+      TxtW(dc, it.idx == 1 ? L"Mesurer les performances" : L"Ajouter 10 points de compétence", rb, DT_CENTER, h ? cHi : cText, 1);
     } else if (it.type == IT_CTLH) {   // titre de section des commandes
       RECT r{ 16, y + 6, kIR, y + kCtlHdrH - 4 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);

@@ -128,6 +128,12 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 ### Latest changes
 
+- Much better frame rate outdoors: the game's uncached console-variable lookup is now cached (42 to 55-58 frame pairs/s at one test spot)
+- "Simple water" option (no reflections), on by default, under Display
+- Hold X to record an animated GIF of the headset view (saved in the mod's `clips` folder)
+- Bow draw gauge now follows the game's timing; chained shots with Archery 3 show in gold
+- Fixes: bow turning at full draw or after using the lens
+- In-game performance measurement (Spells tab, advanced settings)
 - Aiming lens by touching the left trigger with the bow drawn
 - Walk: double-click the left stick (toggle)
 - "Default" button next to "Reset to 0"

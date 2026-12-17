@@ -539,6 +539,7 @@ void View_SetFitHmd(bool on) { g_fitHmd = on; }
 
 static bool g_inDrawVM = false; static volatile long g_dipTotal = 0;
 void View_CountDip() { ++g_dipTotal; }
+long View_DipTotal() { return g_dipTotal; }
 static bool __fastcall Hook_DrawViewModel(void* self, void* edx, bool a) {
   if (g_hideViewmodel || g_dbgHideVm) return false;
   long b0 = g_dipTotal;
@@ -651,6 +652,25 @@ static bool HeadShift(float out[3]) {
 }
 
 static bool HeavyNative();   // attaque lourde : animation d'origine du jeu en cours
+// test : animation (numero, nom, vitesse) jouee par les modeles proches quand un arc est en main ; une ligne a chaque changement
+static void TraceBowAnim(const void* ent, const char* sh) {
+  struct Last { const void* ent; int seq; float rate; }; static Last last[12]; static int n = 0;
+  if (!strstr(Input_WeaponName(), "Bow")) return;
+  __try {
+    const int seq = *(const int*)((const char*)ent + 0x1878);          // C_BaseAnimating::m_nSequence
+    const float rate = *(const float*)((const char*)ent + 0x165C);     // m_flPlaybackRate
+    int k = 0; while (k < n && last[k].ent != ent) ++k;
+    if (k == n) { if (n >= 12) return; last[n++] = { ent, -1, 0.f }; }
+    if (last[k].seq == seq && fabsf(last[k].rate - rate) < 0.01f) return;
+    last[k].seq = seq; last[k].rate = rate;
+    const int num = *(const int*)(sh + 0xBC), idx = *(const int*)(sh + 0xC0);
+    const char* label = "?"; const char* act = "?";
+    if (seq >= 0 && seq < num && num < 2000 && idx > 0) { const char* d = sh + idx + seq * 212; label = d + *(const int*)(d + 4); act = d + *(const int*)(d + 8); }
+    char m[65]; memcpy(m, sh + 12, 64); m[64] = 0;
+    Trace("SEQ modele=%s ent=%p seq=%d/%d nom=%.48s activite=%.48s vitesse=%.2f", m, ent, seq, num, label, act, rate);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 
 // Le modele (corps + bras) suit la tete ; chaque bras est ensuite place sur sa manette par IK dans SetupBones.
 static void __fastcall Hook_VMCalc(void* self, void* edx, void* a1, void* a2, void* a3, void* a4) {
@@ -1165,6 +1185,24 @@ static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere d
   }
 }
 
+static const void* g_bowEnt = nullptr;   // l'arc du joueur (pour lire son animation)
+static DWORD g_bowEntTick = 0;
+// Tension reelle de la corde, lue sur l'animation de l'arc du jeu. Sequences de Bow_Long relevees : 1 = tension (~0,99 s),
+// 2 = tendue ; 4 et 5 = les memes pour un tir enchaine avec Archerie 3 (~0,51 s) ; 3 = repos.
+bool View_BowDraw(float* frac, bool* fast) {
+  static int last = -1; static DWORD since = 0; static bool quick = false;
+  const DWORD now = GetTickCount();
+  if (!g_bowEnt || now - g_bowEntTick > 1000) { last = -1; return false; }
+  int seq = -1;
+  __try { seq = *(const int*)((const char*)g_bowEnt + 0x1878); } __except (EXCEPTION_EXECUTE_HANDLER) { g_bowEnt = nullptr; return false; }
+  if (seq < 0 || seq > 5) return false;
+  if (seq != last) { last = seq; since = now; if (seq == 1 || seq == 2) quick = false; else if (seq == 4 || seq == 5) quick = true; }
+  *fast = quick;
+  if (seq == 2 || seq == 5) *frac = 1.f;
+  else if (seq == 1 || seq == 4) *frac = fminf(fmaxf((now - since) / (seq == 4 ? 510.f : 990.f), 0.02f), 0.98f);
+  else *frac = 0.f;
+  return true;
+}
 static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow, bool isShield = false, int kind = 0) {
   if (!g_snapOk || !g_snapArms) return;
   if (HeavyNative() && (g_thActive || (!isBow && !isArrow))) return;
@@ -1213,6 +1251,9 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
     static void* heldEnt[32] = {}; static DWORD heldT[32] = {}; static int heldNext = 0;
     int k = -1; for (int i = 0; i < 32; ++i) if (heldEnt[i] == ent) k = i;
     const DWORD nw = GetTickCount();
+    // Arc tendu : l'animation du jeu eloigne sa main d'origine de l'arc (26 unites constates) ; sans cela l'arc etait laisse au
+    // placement du jeu pendant une demi-seconde (il pivotait puis revenait).
+    if (isBow && k >= 0 && BowTriggerHeld()) heldT[k] = nw;
     if (dh < (kind == 2 ? 24.f : 10.f)) { if (k < 0) { k = heldNext; heldNext = (heldNext + 1) % 32; heldEnt[k] = ent; } heldT[k] = nw; }
     else if (k < 0 || nw - heldT[k] > 1500) {
       static void* said = nullptr; if (said != ent) { said = ent; Log("View: arme %p laissee en place, a %.0f unites de la main (au sol ou portee par un autre)", ent, dh); }
@@ -1261,7 +1302,7 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
     return;
   }
   const float* O = g_snapO + bestBone * 12; const float* P = g_snapP + bestBone * 12;
-  if (isBow) g_bowSeen = GetTickCount();
+  if (isBow) { g_bowSeen = GetTickCount(); g_bowEnt = ent; g_bowEntTick = g_bowSeen; }
   bool bowHeld = isBow && BowTriggerHeld();
   if (isBow) {   // position de l'arc par rapport a la main : memorisee au repos, figee quand la gachette est pressee
     const float* B0 = data;
@@ -1425,6 +1466,7 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
           V3f u = { M0[0]*ul[0] + M0[1]*ul[1] + M0[2]*ul[2], M0[4]*ul[0] + M0[5]*ul[1] + M0[6]*ul[2], M0[8]*ul[0] + M0[9]*ul[1] + M0[10]*ul[2] };
           // Loupe ouverte : l'arc se penche (haut vers la droite, poignee dans la main) pour que sa branche ne barre pas la cible.
           static float lensCant = 0.f; static DWORD lensT = 0;
+          if (GetTickCount() - lensT > 150) lensCant = 0.f;   // nouvel encochage : on ne reprend pas l'inclinaison laissee par la loupe au tir precedent
           { const DWORD nw = GetTickCount(); const float want0 = Input_Zoom() ? 35.f : 0.f, step = fminf((float)(nw - lensT), 50.f) * 0.25f;   // 35 degres en ~0,15 s
             if (nw != lensT) { lensCant += fmaxf(-step, fminf(step, want0 - lensCant)); lensT = nw; } }
           V3f up = Vn(Vs(u, Vm(f, Vd(u, f))));
@@ -1642,6 +1684,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
   void* hdr = g_getModelPtr(ent, nullptr);
   char* sh = hdr ? *(char**)hdr : nullptr;
   if (!sh) return r;
+  if (Trace_On() && out) TraceBowAnim(ent, sh);
   if (!vm) {
     char lo[64]; memcpy(lo, sh + 12, 64); lo[63] = 0;
     for (char* p = lo; *p; ++p) { if (*p == '/') *p = '\\'; else if (*p >= 'A' && *p <= 'Z') *p += 32; }

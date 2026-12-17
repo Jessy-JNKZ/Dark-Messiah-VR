@@ -128,6 +128,12 @@
 
 ### Dernières nouveautés
 
+- Bien plus d'images en extérieur : une recherche de commande répétée par le jeu est désormais mémorisée (de 42 à 55-58 paires d'images/s à un endroit testé)
+- Option « Eau simple » (sans reflets), activée par défaut, onglet Affichage
+- Maintenir X pour filmer un GIF animé de la vue du casque (dossier `clips` du mod)
+- La jauge de tension de l'arc suit le temps du jeu ; les tirs enchaînés avec Archerie 3 sont en doré
+- Corrections : arc qui pivote à tension maximale ou après la loupe
+- Mesure des performances en jeu (onglet Sorts, réglages avancés)
 - Loupe en touchant la gâchette gauche, arc bandé
 - Marche : double clic sur le stick gauche (bascule)
 - Bouton « Par défaut » à côté de « Remettre à 0 »

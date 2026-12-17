@@ -32,6 +32,7 @@ void Xr_SetHapticGain(float g);
 void Xr_SetVignette(bool on, float strength, float closing);   // vignette de confort
 void Xr_SetShowFps(bool on);                                   // compteur de FPS en haut a droite
 void Xr_SetBowGaugeOn(bool on);                                // jauge de charge de l arc (option)
+void Xr_SetBowGaugeFast(bool fast);                           // tir enchaine (Archerie 3) : jauge doree
 void Xr_SetBowGauge(float frac);                               // progression 0..1+ ; < 0 = masquee
 void Xr_SetBladeOn(bool on);                                   // barre de charge / lueur de parade sur la lame
 void Xr_SetBladeBar(float frac);                               // charge de l attaque lourde (>= 1 : prete) ; < 0 = masquee

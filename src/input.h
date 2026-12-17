@@ -30,6 +30,9 @@ bool Input_LensLift();             // visee relevee (loupe ouverte, et jusqu'au 
 const char* Input_WeaponName();   // classe de l'arme active, "(aucune)" mains vides, "?" pas encore lue
 void Input_SetExtraCmds(const char* cmds);   // commandes console de l'ini, envoyees une fois en jeu
 
+void Input_SetFastWater(bool on);         // eau sans reflets : gros gain d'images en exterieur
+void Input_StartBench();                  // mesure de performances : essaie les reglages graphiques un par un
+void Input_BenchFrame(double gameMs, double totalMs);
 void Input_CheatSkillPoints(int n);        // triche (menu avance) : ajoute des points de competence
 void Input_SetShieldParry(float below);   // hauteur minimale de la parade au bouclier (m sous les yeux)
 bool Input_Armed();   // une arme est en main (melee ou arc) ; faux : mains nues ou sort

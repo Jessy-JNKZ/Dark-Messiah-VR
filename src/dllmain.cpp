@@ -9,6 +9,7 @@
 #include "ui.h"
 #include "xr.h"
 #include "trace.h"
+#include "rec.h"
 #include <cmath>
 #include <regex>
 #include <vector>
@@ -262,6 +263,8 @@ static HRESULT WINAPI Hook_Present(IDirect3DDevice9* d, const RECT* a, const REC
   HRESULT hr = D3D_OK;
   if (g_mirrorEvery <= 1 || !Bridge_InStereo() || (++mirrorN % (unsigned)g_mirrorEvery) == 0) hr = g_origPresent(d, a, b, w, r);
   LONGLONG t4 = now();
+  { static double prevMod = 0.0; static LONGLONG prev = 0; const double total = prev ? ms(prev, t0) : 0.0;   // temps du jeu seul = intervalle - part du mod de l'image precedente
+    if (prev) Input_BenchFrame(total - prevMod, total); prev = t0; prevMod = ms(t0, t4); }
   sView += ms(t0, t1); sBridge += ms(t1, t2); sInput += ms(t2, t3); sPres += ms(t3, t4);
   if (Trace_On()) {   // une ligne par image (= un oeil) : intervalle total et part du mod
     static LONGLONG prevT0 = 0; const double total = prevT0 ? ms(prevT0, t0) : 0.0; prevT0 = t0;
@@ -652,6 +655,7 @@ static void LoadConfig() {
   char extra[256] = {}; WideCharToMultiByte(CP_ACP, 0, extraW, -1, extra, sizeof(extra) - 1, nullptr, nullptr);
   View_ConfigureConsole(GetPrivateProfileIntW(L"Render", L"HideViewmodel", 0, ini.c_str()) != 0, extra);
   Input_SetExtraCmds(extra);
+  Rec_Init(ModDir());
   if (GetPrivateProfileIntW(L"Diag", L"Trace", 0, ini.c_str()) != 0) Trace_Init(ModDir());
   { wchar_t sb[32] = {}; GetPrivateProfileStringW(L"Render", L"BackbufferScale", L"1.0", sb, 32, ini.c_str()); g_bbScale = (float)_wtof(sb); g_bbVp = GetPrivateProfileIntW(L"Render", L"BackbufferViewport", 0, ini.c_str()) != 0; }
   Input_SetInvertPitch(GetPrivateProfileIntW(L"Input", L"InvertClimb", 0, ini.c_str()) != 0);

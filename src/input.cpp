@@ -4,9 +4,12 @@
 #include "view.h"
 #include "log.h"
 #include "trace.h"
+#include "rec.h"
 #include "ui.h"
 #include "bridge.h"
 #include <windows.h>
+#include <psapi.h>
+#include <MinHook.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -71,15 +74,17 @@ static bool EngineLoading() {
 }
 // Balancement de tete : cvars du jeu, envoyees une fois la partie chargee (puis a chaque changement du reglage).
 static int g_bobWant = 0, g_bobSent = -1;
+static int g_waterWant = 1, g_waterSent = -1;
+void Input_SetFastWater(bool on) { g_waterWant = on ? 1 : 0; }
 void Input_SetHeadBob(bool on) { g_bobWant = on ? 1 : 0; }
 // commandes console de l'ini ([Render] ExtraCmds, separees par ;) : envoyees avec le reglage ci-dessus, a chaque chargement
 static char g_extraCmds[260] = {};
 void Input_SetExtraCmds(const char* c) { if (c && *c) sprintf_s(g_extraCmds, "%.256s\n", c); else g_extraCmds[0] = 0; }
 static void SendHeadBob() {
   static DWORD since = 0;
-  if (EngineConnected() != 1 || EngineLoading()) { since = 0; g_bobSent = -1; return; }
+  if (EngineConnected() != 1 || EngineLoading()) { since = 0; g_bobSent = g_waterSent = -1; return; }
   if (!since) since = GetTickCount();
-  if (g_bobSent == g_bobWant || GetTickCount() - since < 2000) return;
+  if ((g_bobSent == g_bobWant && g_waterSent == g_waterWant) || GetTickCount() - since < 2000) return;
   __try {
     void** vt = *reinterpret_cast<void***>(g_engine);
     void* fn = vt[9];
@@ -87,9 +92,197 @@ static void SendHeadBob() {
     char cmd[128]; sprintf_s(cmd, "mm_headbobbing %d;arx_head_bobbing %d\n", g_bobWant, g_bobWant);
     ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, cmd);
     g_bobSent = g_bobWant;
+    if (g_waterSent != g_waterWant) {   // le changement recharge les materiaux : seulement quand le reglage change ou apres un chargement
+      char w[96]; sprintf_s(w, "r_waterforceexpensive %d;r_waterforcereflectentities %d\n", !g_waterWant, !g_waterWant);
+      ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, w);
+      g_waterSent = g_waterWant; Log("Input: eau %s", g_waterWant ? "simple (sans reflets)" : "complete");
+    }
     if (g_extraCmds[0]) { ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, g_extraCmds); Log("Input: commandes de l'ini envoyees : %s", g_extraCmds); }
     Log("Input: balancement de tete du jeu %s", g_bobWant ? "active" : "coupe");
   } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+// ---- Mesure de performances : chaque reglage est applique quelques secondes, le joueur immobile, et le temps du jeu est note ----
+// ---- Releve du temps processeur : un fil echantillonne l'adresse executee par le fil de rendu et la range par module ----
+struct ProfMod { DWORD lo, hi; char name[40]; int run, wait; bool sys; };
+static ProfMod g_pm[220]; static int g_npm = 0;
+struct ProfHot { int mod; DWORD rva; int n; };
+static ProfHot g_ph[4096]; static int g_nph = 0;
+static HANDLE g_prThread = nullptr, g_prTarget = nullptr; static volatile LONG g_prRun = 0; static int g_prTotal = 0;
+static ULONGLONG g_prCpu0 = 0; static DWORD g_prWall0 = 0;
+static int ProfFind(DWORD a) { for (int i = 0; i < g_npm; ++i) if (a >= g_pm[i].lo && a < g_pm[i].hi) return i; return -1; }
+// Chaines d'appel des echantillons du moteur : adresse executee + 4 adresses de retour trouvees sur la pile (precedees d'un call).
+struct ProfChain { DWORD a[5]; int m[5]; int n; };
+static ProfChain g_pc[3000]; static int g_npc = 0;
+static bool ProfIsRet(DWORD a) {
+  __try { const BYTE* p = (const BYTE*)(uintptr_t)a; return p[-5] == 0xE8 || (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) || (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) || (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10); }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static void ProfChainAdd(DWORD eip, int m, const DWORD* stk, int ns) {
+  ProfChain c{}; c.m[0] = m; c.a[0] = (eip - g_pm[m].lo) & ~0x3Fu;
+  int d = 1;
+  for (int i = 0; i < ns && d < 5; ++i) {
+    const int q = ProfFind(stk[i]);
+    if (q < 0 || g_pm[q].sys || stk[i] - g_pm[q].lo < 0x1010 || !ProfIsRet(stk[i])) continue;
+    c.m[d] = q; c.a[d] = stk[i] - g_pm[q].lo; ++d;
+  }
+  for (int k = 0; k < g_npc; ++k) if (!memcmp(g_pc[k].a, c.a, sizeof c.a) && !memcmp(g_pc[k].m, c.m, sizeof c.m)) { ++g_pc[k].n; return; }
+  if (g_npc < 3000) { c.n = 1; g_pc[g_npc++] = c; }
+}
+static DWORD WINAPI ProfProc(void*) {
+  static DWORD stk[384];
+  while (g_prRun) {
+    Sleep(1);
+    CONTEXT c{}; c.ContextFlags = CONTEXT_CONTROL; bool ok = false; int ns = 0;
+    if (SuspendThread(g_prTarget) == (DWORD)-1) continue;
+    if (GetThreadContext(g_prTarget, &c)) {   // rien d'autre pendant la suspension (pas d'allocation ni de journal)
+      ok = true;
+      __try { for (; ns < 384; ++ns) stk[ns] = ((const DWORD*)c.Esp)[ns]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    ResumeThread(g_prTarget);
+    if (!ok) continue;
+    ++g_prTotal;
+    int m = ProfFind(c.Eip);
+    if (m >= 0 && !g_pm[m].sys) {
+      ++g_pm[m].run;
+      const DWORD rva = (c.Eip - g_pm[m].lo) & ~0xFFu;
+      int k = 0; while (k < g_nph && !(g_ph[k].mod == m && g_ph[k].rva == rva)) ++k;
+      if (k == g_nph && g_nph < 4096) g_ph[g_nph++] = { m, rva, 0 };
+      if (k < g_nph) ++g_ph[k].n;
+      if (!_stricmp(g_pm[m].name, "engine.dll") || !_stricmp(g_pm[m].name, "materialsystem.dll")) ProfChainAdd(c.Eip, m, stk, ns);
+    } else {   // dans Windows (attente, noyau) : impute au premier appelant trouve sur la pile
+      for (int i = 0; i < ns; ++i) { const int q = ProfFind(stk[i]); if (q >= 0 && !g_pm[q].sys && stk[i] - g_pm[q].lo > 0x1000) { ++g_pm[q].wait; break; } }
+    }
+  }
+  return 0;
+}
+static ULONGLONG ProfCpu() { FILETIME a, b, k, u; if (!GetThreadTimes(g_prTarget, &a, &b, &k, &u)) return 0; return (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime); }
+static void ProfStart() {   // appele par le fil de rendu
+  if (g_prThread) return;
+  HMODULE mods[220]; DWORD need = 0; g_npm = 0; g_nph = 0; g_prTotal = 0; g_npc = 0;
+  if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return;
+  const int n = (int)(need / sizeof(HMODULE)) < 220 ? (int)(need / sizeof(HMODULE)) : 220;
+  for (int i = 0; i < n; ++i) {
+    MODULEINFO mi{}; ProfMod& p = g_pm[g_npm];
+    if (!K32GetModuleInformation(GetCurrentProcess(), mods[i], &mi, sizeof mi) || !K32GetModuleBaseNameA(GetCurrentProcess(), mods[i], p.name, sizeof p.name)) continue;
+    p.lo = (DWORD)(uintptr_t)mi.lpBaseOfDll; p.hi = p.lo + mi.SizeOfImage; p.run = p.wait = 0;
+    p.sys = !_strnicmp(p.name, "ntdll", 5) || !_strnicmp(p.name, "kernel", 6) || !_strnicmp(p.name, "wow64", 5) || !_strnicmp(p.name, "win32u", 6) || !_strnicmp(p.name, "user32", 6);
+    ++g_npm;
+  }
+  if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_prTarget, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
+  g_prCpu0 = ProfCpu(); g_prWall0 = GetTickCount(); g_prRun = 1;
+  g_prThread = CreateThread(nullptr, 0, ProfProc, nullptr, 0, nullptr);
+}
+static void ProfStop() {
+  if (!g_prThread) return;
+  g_prRun = 0; WaitForSingleObject(g_prThread, 500); CloseHandle(g_prThread); g_prThread = nullptr;
+  const DWORD wall = GetTickCount() - g_prWall0;
+  Log("Perf: PROFIL %d echantillons, fil de rendu occupe %.0f %% du temps", g_prTotal, wall ? (ProfCpu() - g_prCpu0) / 100.0 / wall : 0.0);
+  CloseHandle(g_prTarget); g_prTarget = nullptr;
+  if (g_prTotal <= 0) return;
+  for (int i = 0; i < g_npm; ++i) if ((g_pm[i].run + g_pm[i].wait) * 100 >= g_prTotal)
+    Log("Perf: PROFIL module %-28s calcul %4.1f %% | attente %4.1f %%", g_pm[i].name, 100.0 * g_pm[i].run / g_prTotal, 100.0 * g_pm[i].wait / g_prTotal);
+  for (int t = 0; t < 20; ++t) {
+    int best = -1; for (int k = 0; k < g_nph; ++k) if (g_ph[k].n > 0 && (best < 0 || g_ph[k].n > g_ph[best].n)) best = k;
+    if (best < 0) break;
+    Log("Perf: PROFIL point chaud %s+0x%lX : %.1f %%", g_pm[g_ph[best].mod].name, g_ph[best].rva, 100.0 * g_ph[best].n / g_prTotal);
+    g_ph[best].n = 0;
+  }
+  for (int t = 0; t < 40; ++t) {
+    int best = -1; for (int k = 0; k < g_npc; ++k) if (g_pc[k].n > 0 && (best < 0 || g_pc[k].n > g_pc[best].n)) best = k;
+    if (best < 0) break;
+    const ProfChain& c = g_pc[best]; char line[300] = {}; int o = 0;
+    for (int d = 0; d < 5 && c.a[d]; ++d) o += sprintf_s(line + o, sizeof line - o, "%s%.12s+0x%lX", d ? " < " : "", g_pm[c.m[d]].name, c.a[d]);
+    Log("Perf: PROFIL chaine %.1f %% %s", 100.0 * c.n / g_prTotal, line);
+    g_pc[best].n = 0;
+  }
+}
+// ---- Recherche des commandes du moteur memorisee ----
+// Le moteur cherche une commande par son nom en parcourant toute la liste (engine.dll+0x236400). Le client le fait a chaque dessin
+// d'une porte, d'un bateau, etc. (C_BaseEntity::DrawBrushModel cherche "mat_force_lightmap_add", qui n'existe pas, donc rien n'est
+// garde) : environ 15 % de l'image en exterieur. On memorise le resultat tant que la tete de la liste ne change pas.
+typedef void* (__cdecl* PFN_FindCmd)(const char*);
+static PFN_FindCmd g_origFindCmd = nullptr;
+static void* const* g_cmdHead = nullptr;
+static volatile bool g_cmdCache = true;
+struct CmdEnt { char name[48]; void* val; bool used; };
+static CmdEnt g_cmd[1024]; static void* g_cmdSeen = nullptr; static int g_cmdN = 0;
+static SRWLOCK g_cmdLock = SRWLOCK_INIT;
+static void* __cdecl Hook_FindCmd(const char* name) {
+  if (!g_cmdCache || !name) return g_origFindCmd(name);
+  unsigned h = 2166136261u; int len = 0;
+  for (; name[len] && len < 48; ++len) h = (h ^ (unsigned char)(name[len] | 0x20)) * 16777619u;
+  if (len >= 48) return g_origFindCmd(name);
+  AcquireSRWLockExclusive(&g_cmdLock);
+  if (*g_cmdHead != g_cmdSeen || g_cmdN > 700) { memset(g_cmd, 0, sizeof g_cmd); g_cmdN = 0; g_cmdSeen = *g_cmdHead; }   // nouvelle commande enregistree : tout est a revoir
+  unsigned i = h & 1023;
+  while (g_cmd[i].used && _stricmp(g_cmd[i].name, name)) i = (i + 1) & 1023;
+  void* v;
+  if (g_cmd[i].used) v = g_cmd[i].val;
+  else { v = g_origFindCmd(name); strcpy_s(g_cmd[i].name, name); g_cmd[i].val = v; g_cmd[i].used = true; ++g_cmdN; }
+  ReleaseSRWLockExclusive(&g_cmdLock);
+  return v;
+}
+static void InstallCmdCache() {   // une fois le moteur charge
+  static bool done = false; if (done) return; done = true;
+  BYTE* e = (BYTE*)GetModuleHandleW(L"engine.dll"); if (!e) return;
+  __try {
+    BYTE* f = e + 0x236400;
+    if (f[0] != 0x56 || f[1] != 0x8B || f[2] != 0x35 || f[7] != 0x85 || f[8] != 0xF6) { Log("Perf: engine.dll inconnu, recherche des commandes non modifiee"); return; }
+    g_cmdHead = *(void* const**)(f + 3);
+    if (MH_CreateHook(f, (void*)&Hook_FindCmd, (void**)&g_origFindCmd) != MH_OK || MH_EnableHook(f) != MH_OK) { Log("Perf: hook de recherche des commandes impossible"); return; }
+    Log("Perf: recherche des commandes du moteur memorisee");
+  } __except (EXCEPTION_EXECUTE_HANDLER) { Log("Perf: recherche des commandes : exception"); }
+}
+struct BenchStep { const char* name; const char* on; const char* off; };
+static const BenchStep kBench[] = {
+  { "reference",              "", "" },
+  { "sans la memorisation des commandes", "", "" },
+  { "reference (fin)",        "", "" },
+};
+static const int kBenchN = (int)(sizeof kBench / sizeof kBench[0]);
+static bool g_pointingNow = false;   // un menu du jeu ou l'inventaire est ouvert
+static int g_bench = -2;   // -2 = arrete, -1 = attend la fermeture du menu
+static DWORD g_benchT = 0; static double g_bSum = 0, g_bTot = 0; static int g_bN = 0; static long g_bDip = 0;
+static void BenchCmd(const char* c) {
+  if (!Engine()) return;
+  __try {
+    void** vt = *reinterpret_cast<void***>(g_engine); void* fn = vt[9];
+    if (*(DWORD*)fn != 0x0424448B) return;
+    char cmd[200]; sprintf_s(cmd, "%s\n", c);
+    ((void(__fastcall*)(void*, void*, const char*))fn)(g_engine, nullptr, cmd);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void Input_StartBench() { if (g_bench == -2) { g_bench = -1; g_benchT = GetTickCount(); Ui_Close(); Xr_Haptic(0, 0.8f, 80); Xr_Haptic(1, 0.8f, 80); Log("Perf: mesure demandee (fermer le menu et rester immobile)"); } }
+static void BenchStop(const char* why) {
+  g_cmdCache = true;
+  ProfStop();
+  if (g_bench >= 0 && kBench[g_bench].off[0]) BenchCmd(kBench[g_bench].off);
+  BenchCmd("sv_cheats 0"); g_bench = -2; g_waterSent = -1; Log("Perf: mesure %s, reglages du jeu retablis", why);
+}
+void Input_BenchFrame(double gameMs, double totalMs) {
+  if (g_bench == -2) return;
+  const DWORD now = GetTickCount();
+  if (g_bench >= 0 && (EngineConnected() != 1 || EngineLoading())) { BenchStop("interrompue"); return; }
+  if (g_bench == -1) {
+    if (g_pointingNow || EngineConnected() != 1 || EngineLoading()) { g_benchT = now; return; }
+    if (now - g_benchT < 4000) return;
+    BenchCmd("sv_cheats 1"); g_bench = 0; g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; Xr_Haptic(0, 1.f, 400); Xr_Haptic(1, 1.f, 400); Log("Perf: mesure demarree");
+    return;
+  }
+  const DWORD dt = now - g_benchT;
+  // Un changement de reglage peut recharger les materiaux (plusieurs secondes) : on repart apres chaque a-coup.
+  if (totalMs > 200.0) { g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; return; }
+  if (dt < 3000) { g_bDip = View_DipTotal(); return; }   // le temps que le reglage prenne effet
+  g_cmdCache = g_bench != 1;   // etape 1 : sans le correctif, pour mesurer son effet
+  if (g_bench == 0) ProfStart();
+  g_bSum += gameMs; g_bTot += totalMs; ++g_bN;
+  if (dt < (g_bench == 0 ? 11000 : 7000)) return;
+  ProfStop();
+  Log("Perf: MESURE %-32s jeu %.2f ms | image %.2f ms (%.0f paires/s) | %ld dessins/image", kBench[g_bench].name, g_bSum / g_bN, g_bTot / g_bN, 500.0 * g_bN / g_bTot, (View_DipTotal() - g_bDip) / g_bN);
+  if (kBench[g_bench].off[0]) BenchCmd(kBench[g_bench].off);
+  if (++g_bench >= kBenchN) { g_bench = -1; BenchCmd("sv_cheats 0"); g_bench = -2; g_waterSent = -1; Log("Perf: mesure terminee"); Xr_Haptic(0, 1.f, 500); Xr_Haptic(1, 1.f, 500); return; }
+  if (kBench[g_bench].on[0]) BenchCmd(kBench[g_bench].on);
+  g_benchT = now; g_bSum = g_bTot = 0; g_bN = 0; Xr_Haptic(1, 0.3f, 40);
 }
 static bool GetAngles(float a[3]) {
   if (!Engine()) return false;
@@ -314,6 +507,20 @@ static void WeaponDiag() {
   if (strcmp(nm, last)) { strcpy_s(last, nm); Log("Input: arme active = %s", nm); }
 }
 
+// Bouton X : appui bref = inventaire ; maintenu 0,8 s = clip GIF (demarrage ou arret), meme dans les menus
+static DWORD g_invUntil = 0;
+static void ClipButton(const VrInput& in) {
+  static DWORD since = 0; static bool done = false;
+  const DWORD now = GetTickCount();
+  if (in.primary[0]) {
+    if (!since) { since = now; done = false; }
+    else if (!done && now - since >= 800) { done = true; Rec_Toggle(); Xr_Haptic(0, 0.8f, 180); }
+  } else {
+    if (since && !done) g_invUntil = now + 100;
+    since = 0;
+  }
+}
+
 // ---- session de test : etat complet 10 fois par seconde, marqueur B+Y, captures ----
 static void TraceState(VrInput& in, bool focus) {
   if (!Trace_On()) return;
@@ -529,6 +736,7 @@ void Input_Tick() {
   if (!Xr_GetInput(&in) || !GameHasFocus()) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); g_gestHeld = false; return; }
   if (!g_logged) { g_logged = true; Log("Input: manettes actives"); }
   TraceState(in, true);
+  ClipButton(in);
 
   bool world = View_InWorld();
   bool pointing = !world || CursorShowing();
@@ -552,6 +760,8 @@ void Input_Tick() {
   g_prevWorld = world && !pointing;
   if (!pointing) g_prevWorld = world;
 
+  InstallCmdCache();
+  g_pointingNow = pointing;
   if (!pointing) g_everInGame = true;
   Xr_SetEverInGame(g_everInGame);
   static DWORD curSince = 0; { DWORD nc = GetTickCount(); if (!world && CursorShowing()) { if (!curSince) curSince = nc; } else curSince = 0; }
@@ -565,7 +775,7 @@ void Input_Tick() {
   Ui_SetAllowed(!world || !g_everInGame);   // reglages VR : menus (pause, demarrage) ; pas dans l'inventaire en jeu
   // boutons communs
   Key(SC_ESC, in.menu);
-  Key(SC_I, in.primary[0]);
+  Key(SC_I, (int)(g_invUntil - GetTickCount()) > 0);   // inventaire : appui bref sur X (envoye au relachement)
 
   if (pointing) {
     // plus de commandes de jeu : le rayon de la manette pointe le curseur, la gachette clique
@@ -1007,13 +1217,21 @@ void Input_Tick() {
     const bool pull = g_bow && g_bowFx && in.trigger[1] > 0.5f && !g_wheelOn;
     float dh = 0.f;
     if (in.poseValid[0] && in.poseValid[1]) { float dx = in.pos[0][0] - in.pos[1][0], dy = in.pos[0][1] - in.pos[1][1], dz = in.pos[0][2] - in.pos[1][2]; dh = sqrtf(dx * dx + dy * dy + dz * dz); }
+    // La jauge suit l'animation de l'arc du jeu (vide pendant l'encochage) ; a defaut, le temps de tension regle.
+    float gameFrac = 0.f; bool fast = false; const bool game = g_bow && View_BowDraw(&gameFrac, &fast);
+    static bool sawGame = false, wasFill = false;
+    Xr_SetBowGaugeFast(game && fast);
+    if (game && gameFrac > 0.f && !wasFill) Log("Input: arc - tension dans le jeu (%s)", fast ? "enchainee" : "normale");
+    wasFill = game && gameFrac > 0.f;
+    if (pull && !drawing) sawGame = false;
     if (pull && !drawing) { drawing = true; ready = false; drawT = t; d0 = dh; nextHap = nextCreak = t; }
     if (drawing && !pull) {
       if (g_bow && t - drawT > 0.25) { Xr_Haptic(0, 1.f, 90); Xr_Haptic(1, 0.6f, 50); Log("Input: arc - tir (tension %.1f s, %s)", t - drawT, ready ? "PLEINE" : "partielle"); }
       drawing = false; postT = drawT;   // le tir part quand meme a la fin de la charge : la jauge continue
     }
     if (drawing) {
-      float prog = (float)((t - drawT) / g_bowTime);
+      if (game && gameFrac > 0.f) sawGame = true;
+      float prog = game && (sawGame || t - drawT < 2.5) ? gameFrac : (float)((t - drawT) / g_bowTime);
       float tens = fminf(fmaxf((dh - d0) / 0.35f, 0.f), 1.f);          // corde tiree : 35 cm d'ecartement = tension maximale
       tens = fmaxf(tens, fminf(prog, 1.f) * 0.6f);                     // sans geste de tirage, la tension suit le temps
       if (!ready && prog >= 1.f) { ready = true; Xr_Haptic(1, 1.0f, 140); Xr_Haptic(0, 1.0f, 140); nextHap = t + 0.16; }   // declic net : la corde est prete
@@ -1024,7 +1242,8 @@ void Input_Tick() {
       }
       Bridge_SetHeavy(prog < 1.f ? prog : 1.f, 1.f);
       Xr_SetBowGauge(prog);
-    } else if (g_bow && g_bowFx && t - postT < g_bowTime) { float p = (float)((t - postT) / g_bowTime); Bridge_SetHeavy(p, 1.f); Xr_SetBowGauge(p); }   // relache tot : le tir part a la fin de la charge, la jauge continue
+    } else if (game && g_bowFx && gameFrac > 0.f) { Bridge_SetHeavy(gameFrac, 1.f); Xr_SetBowGauge(gameFrac); }   // relache tot : le jeu finit la tension puis tire
+    else if (!game && g_bow && g_bowFx && t - postT < g_bowTime) { float p = (float)((t - postT) / g_bowTime); Bridge_SetHeavy(p, 1.f); Xr_SetBowGauge(p); }   // relache tot : le tir part a la fin de la charge, la jauge continue
     else Xr_SetBowGauge(g_bow ? 0.f : -1.f);   // arc en main : la jauge reste visible (vide)
   }
   // Arme de melee avec gestes actifs : les gachettes ne frappent / ne parent plus (seuls les gestes le font ; la gachette droite

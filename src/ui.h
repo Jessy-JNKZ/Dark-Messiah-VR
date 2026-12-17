@@ -8,6 +8,7 @@ void Ui_Init(const wchar_t* iniPath);
 void Ui_SetSuppressed(bool on);   // cache le panneau (cinematiques, chargements)
 bool Ui_Suppressed();
 bool Ui_Visible();
+void Ui_Close();   // referme le panneau (y compris appele a la demande en jeu)
 // Taille (pixels) de la partie de la texture actuellement utilisee : bouton replie ou panneau complet.
 void Ui_ViewSize(int* w, int* h);
 bool Ui_IsOpen();

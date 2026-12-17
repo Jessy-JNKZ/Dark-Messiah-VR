@@ -7,6 +7,7 @@
 #include "input.h"
 #include "bridge.h"
 #include "view.h"
+#include "rec.h"
 #include <vector>
 #include <cstring>
 #include <cstdio>
@@ -28,6 +29,18 @@ static float g_eyeFloor = 0.f; static bool g_eyeFloorValid = false;   // hauteur
 static bool g_bodyExt = false;
 
 struct Sc { XrSwapchain h = XR_NULL_HANDLE; std::vector<XrSwapchainImageD3D11KHR> img; UINT w = 0, ht = 0; };
+// ---- clips GIF : memoire de la derniere image de chaque swapchain, puis description des couches pour l'enregistreur ----
+struct ScTex { XrSwapchain h; ID3D11Texture2D* tex; };
+static ScTex g_scTex[32]; static int g_nScTex = 0;
+static XrResult AcquireImage(Sc& s, uint32_t* idx) {
+  const XrResult r = xrAcquireSwapchainImage(s.h, nullptr, idx);
+  if (XR_SUCCEEDED(r) && *idx < s.img.size()) {
+    int k = 0; while (k < g_nScTex && g_scTex[k].h != s.h) ++k;
+    if (k < 32) { if (k == g_nScTex) ++g_nScTex; g_scTex[k] = { s.h, s.img[*idx].texture }; }
+  }
+  return r;
+}
+static ID3D11Texture2D* TexOf(XrSwapchain h) { for (int k = 0; k < g_nScTex; ++k) if (g_scTex[k].h == h) return g_scTex[k].tex; return nullptr; }
 static Sc g_scQuad, g_scEye[2], g_scHud;
 static bool g_cylOk = false, g_hudCurved = true;
 static float g_hudDist = 1.6f, g_hudWidth = 1.8f, g_pointScale = 1.5f;
@@ -479,7 +492,7 @@ static uint32_t AddUiLayer(ID3D11DeviceContext* ctx, const XrCompositionLayerBas
   if (Ui_Render(g_uiPx) || first) {
     first = false;
     uint32_t idx = 0;
-    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scUi.h, nullptr, &idx))) {
+    if (XR_SUCCEEDED(AcquireImage(g_scUi, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       if (XR_SUCCEEDED(xrWaitSwapchainImage(g_scUi.h, &wi))) ctx->UpdateSubresource(g_scUi.img[idx].texture, 0, nullptr, g_uiPx, UI_W * 4, 0);
       xrReleaseSwapchainImage(g_scUi.h, nullptr);
@@ -519,7 +532,7 @@ static Sc g_scDot; static bool g_dotFilled = false;
 static XrCompositionLayerQuad g_lineQ[3];
 static bool FillSc(ID3D11DeviceContext* ctx, Sc& sc, const UINT32* px, UINT w) {
   uint32_t idx = 0; bool ok = false;
-  if (XR_SUCCEEDED(xrAcquireSwapchainImage(sc.h, nullptr, &idx))) {
+  if (XR_SUCCEEDED(AcquireImage(sc, &idx))) {
     XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
     if (XR_SUCCEEDED(xrWaitSwapchainImage(sc.h, &wi))) { ctx->UpdateSubresource(sc.img[idx].texture, 0, nullptr, px, w * 4, 0); ok = true; }
     xrReleaseSwapchainImage(sc.h, nullptr);
@@ -832,7 +845,7 @@ static uint32_t AddWristLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
     if (g_wMaxMana < 0) strcpy_s(tm, "?"); else sprintf_s(tm, "%d / %d", cur[2] < 0 ? 0 : cur[2], cur[3]);
     DrawRing(px, dc, (UINT32*)bits, g_wMaxHp > 0 ? g_wHp / g_wMaxHp : 0.f, g_wMaxMana > 0 ? g_wMana / g_wMaxMana : 0.f, th, tm, cur[4] / 12.f, cur[5] / 12.f);
     uint32_t idx = 0;
-    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scWrist.h, nullptr, &idx))) {
+    if (XR_SUCCEEDED(AcquireImage(g_scWrist, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(g_scWrist.h, &wi));
       if (ok) ctx->UpdateSubresource(g_scWrist.img[idx].texture, 0, nullptr, px, WR_W * 4, 0);
@@ -967,13 +980,15 @@ void Xr_SetBowFrame(const float pos[3], const float quat[4], const float cpos[3]
 static float g_bgPos[3] = { 0.03f, 0.08f, 0.30f }, g_bgZ = 0.f, g_bgRot[3] = { 0.f, 0.f, 0.f };   // decalage lateral, hauteur du bas, longueur (m) ; profondeur ; rotation XYZ (deg)
 void Xr_SetBowGaugeOn(bool on) { g_bgOn = on; }
 void Xr_SetBowGauge(float frac) { g_bgFrac = frac; }
+static bool g_bgFast = false;
+void Xr_SetBowGaugeFast(bool fast) { g_bgFast = fast; }
 void Xr_SetBowGaugePos(float xcm, float ycm, float lencm, float zcm, float rx, float ry, float rz) { g_bgPos[0] = xcm * 0.01f; g_bgPos[1] = ycm * 0.01f; g_bgPos[2] = lencm * 0.01f; g_bgZ = zcm * 0.01f; g_bgRot[0] = rx; g_bgRot[1] = ry; g_bgRot[2] = rz; }
 static uint32_t AddBowGauge(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   if (!g_bgOn || g_bgFrac < 0.f || !g_gripSp[0]) { g_bgShown = -1; return n; }
   if (!g_scBg.h && !EnsureSc(g_scBg, BG_W, BG_H, "jauge arc")) return n;
   const float fr = g_bgFrac > 1.f ? 1.f : g_bgFrac; const bool ready = g_bgFrac >= 1.f;
   const float pulse = ready ? 0.5f + 0.5f * sinf(GetTickCount() * 0.010f) : 0.f;
-  const int key = (int)(fr * 128.f) + (ready ? 1000 + (int)(pulse * 12.f) : 0);   // la pulsation de l'etat pret : 13 niveaux
+  const int key = (int)(fr * 128.f) + (ready ? 1000 + (int)(pulse * 12.f) : 0) + (g_bgFast ? 2000 : 0);   // la pulsation de l'etat pret : 13 niveaux
   if (key != g_bgShown) {
     // Fuseau effile (comme un limbe d'arc) : bordure argent tressee suivant le contour, interieur sombre grave de graduations, remplissage bleu mana de bas en haut
     // avec un front lumineux, losanges argent aux deux pointes, aura douce autour (renforcee et pulsante quand la corde est pleinement tendue).
@@ -990,7 +1005,7 @@ static uint32_t AddBowGauge(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
       // aura exterieure
       const float aura = (ready ? 0.35f + 0.5f * pulse : 0.10f + 0.25f * fr) * (1.f - fminf(1.f, (-e) / 13.f)); const float ya = y < Y0 ? Y0 - y : (y > Y1 ? y - Y1 : 0.f);
       if (e < 0.f) {
-        float k = aura * (1.f - fminf(1.f, ya / 13.f)); if (k > 0.f && t > -0.06f && t < 1.06f) { a = k * k; o[0] = 110; o[1] = 200; o[2] = 255; }
+        float k = aura * (1.f - fminf(1.f, ya / 13.f)); if (k > 0.f && t > -0.06f && t < 1.06f) { a = k * k; o[0] = g_bgFast ? 255.f : 110.f; o[1] = g_bgFast ? 175.f : 200.f; o[2] = g_bgFast ? 60.f : 255.f; }
       } else {
         a = fminf(e + 0.5f, 1.f);
         if (e < BRD) {                                                       // bordure tressee : deux brins croises le long du contour
@@ -1003,8 +1018,9 @@ static uint32_t AddBowGauge(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
           if (!full) { o[0] = 24; o[1] = 28; o[2] = 36; if (hw > 0.f) mixc(o, theme::MANA_DARK, 0.35f); }
           else {
             const float depth = (y - fillY) / fmaxf(1.f, (Y1 - fillY));      // 0 au front -> 1 au pied
-            o[0] = 120; o[1] = 215; o[2] = 255;
-            mixc(o, theme::MANA, ready ? 0.f : fminf(1.f, 0.35f + depth * 0.65f));
+            static const BYTE GOLD[3] = { 225, 120, 20 };   // tir enchaine : dore au lieu de bleu
+            o[0] = g_bgFast ? 255.f : 120.f; o[1] = g_bgFast ? 200.f : 215.f; o[2] = g_bgFast ? 90.f : 255.f;
+            mixc(o, g_bgFast ? GOLD : theme::MANA, ready ? 0.f : fminf(1.f, 0.35f + depth * 0.65f));
             const float front = expf(-(y - fillY) / 5.f); o[0] += (255 - o[0]) * front * 0.85f; o[1] += (255 - o[1]) * front * 0.85f; o[2] += (255 - o[2]) * front * 0.85f;
             const float hl = fmaxf(0.f, 1.f - dx / 5.f) * 0.35f; o[0] += (255 - o[0]) * hl; o[1] += (255 - o[1]) * hl; o[2] += (255 - o[2]) * hl;   // reflet central
             if (ready) { const float w = 0.25f + 0.35f * pulse; o[0] += (255 - o[0]) * w; o[1] += (255 - o[1]) * w; o[2] += (255 - o[2]) * w; }
@@ -1096,7 +1112,7 @@ static uint32_t AddBladeBar(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
     DrawRing(px, dc, (UINT32*)bits, fr, g_blParry ? 1.f : 0.f, "CHARGE", "PARADE", cur[2] / 12.f, cur[3] / 12.f);   // moitie gauche : charge, moitie droite : parade
     SetRingPalette(0);
     uint32_t idx = 0;
-    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scSw.h, nullptr, &idx))) {
+    if (XR_SUCCEEDED(AcquireImage(g_scSw, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(g_scSw.h, &wi));
       if (ok) ctx->UpdateSubresource(g_scSw.img[idx].texture, 0, nullptr, px, WR_W * 4, 0);
@@ -1200,7 +1216,7 @@ static uint32_t AddCalibLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
   if (Ui_RenderCalib(g_calPx, b.H / b.W) || !g_calFilled) {
     g_calFilled = true;
     uint32_t idx = 0;
-    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scCal.h, nullptr, &idx))) {
+    if (XR_SUCCEEDED(AcquireImage(g_scCal, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       if (XR_SUCCEEDED(xrWaitSwapchainImage(g_scCal.h, &wi))) ctx->UpdateSubresource(g_scCal.img[idx].texture, 0, nullptr, g_calPx, CAL_W * 4, 0);
       xrReleaseSwapchainImage(g_scCal.h, nullptr);
@@ -1371,7 +1387,7 @@ static uint32_t AddWheelLayer(ID3D11DeviceContext* ctx, const XrCompositionLayer
     g_wheelDirty = false;
     DrawWheel(px, dc, (UINT32*)bits);
     uint32_t idx = 0;
-    if (XR_SUCCEEDED(xrAcquireSwapchainImage(g_scWheel.h, nullptr, &idx))) {
+    if (XR_SUCCEEDED(AcquireImage(g_scWheel, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(g_scWheel.h, &wi));
       if (ok) ctx->UpdateSubresource(g_scWheel.img[idx].texture, 0, nullptr, px, WL_N * 4, 0);
@@ -1486,10 +1502,63 @@ static bool BeginXrFrame(XrFrameState& fs) {
   return true;
 }
 
+// pose d'une couche exprimee dans l'espace de rendu (certaines sont attachees a la tete ou a une manette)
+static bool InWorld(XrSpace sp, const XrPosef& p, XrTime t, float pos[3], float quat[4]) {
+  if (sp == g_space) { pos[0] = p.position.x; pos[1] = p.position.y; pos[2] = p.position.z; quat[0] = p.orientation.x; quat[1] = p.orientation.y; quat[2] = p.orientation.z; quat[3] = p.orientation.w; return true; }
+  XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
+  const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+  if (XR_FAILED(xrLocateSpace(sp, g_space, t, &loc)) || (loc.locationFlags & need) != need) return false;
+  const XrQuaternionf a = loc.pose.orientation, b = p.orientation;
+  const XrVector3f v = p.position;
+  const float tx = 2.f * (a.y * v.z - a.z * v.y), ty = 2.f * (a.z * v.x - a.x * v.z), tz = 2.f * (a.x * v.y - a.y * v.x);
+  pos[0] = loc.pose.position.x + v.x + a.w * tx + a.y * tz - a.z * ty;
+  pos[1] = loc.pose.position.y + v.y + a.w * ty + a.z * tx - a.x * tz;
+  pos[2] = loc.pose.position.z + v.z + a.w * tz + a.x * ty - a.y * tx;
+  quat[0] = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+  quat[1] = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+  quat[2] = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+  quat[3] = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+  return true;
+}
+
+static void RecordFrame(XrTime t, const XrCompositionLayerBaseHeader* const* layers, uint32_t n) {
+  RecLayer out[32]; int m = 0;
+  RecCam cam{ { g_headPos[0], g_headPos[1], g_headPos[2] }, { g_headQuat[0], g_headQuat[1], g_headQuat[2], g_headQuat[3] }, 0.8f, 0.8f };   // menus : champ fixe autour de la tete
+  auto sub = [&](RecLayer& L, const XrSwapchainSubImage& s) { L.tex = TexOf(s.swapchain); L.rx = s.imageRect.offset.x; L.ry = s.imageRect.offset.y; L.rw = s.imageRect.extent.width; L.rh = s.imageRect.extent.height; };
+  auto alpha = [](RecLayer& L, XrCompositionLayerFlags f) { L.blend = (f & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) != 0; L.straight = (f & XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT) != 0; };
+  for (uint32_t i = 0; i < n && m < 32; ++i) {
+    RecLayer L{};
+    if (layers[i]->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {   // l'oeil gauche : un plan qui remplit exactement son champ
+      const XrCompositionLayerProjectionView& v = ((const XrCompositionLayerProjection*)layers[i])->views[0];
+      const float tx = tanf(v.fov.angleRight), ty = tanf(v.fov.angleUp);
+      XrPosef p = v.pose; float pos[3], q[4];
+      if (!InWorld(g_space, p, t, pos, q)) continue;
+      memcpy(cam.pos, pos, sizeof pos); memcpy(cam.quat, q, sizeof q); cam.tanX = tx * 0.85f; cam.tanY = ty * 0.85f;   // un peu recadre : bords moins deformes
+      p.position = { 0.f, 0.f, -1.f }; p.orientation = { 0.f, 0.f, 0.f, 1.f };
+      const float fx = 2.f * (q[1] * -1.f - q[2] * 0.f), fy = 2.f * (q[2] * 0.f - q[0] * -1.f), fz = 2.f * (q[0] * 0.f - q[1] * 0.f);
+      L.pos[0] = pos[0] + q[3] * fx + q[1] * fz - q[2] * fy;
+      L.pos[1] = pos[1] + q[3] * fy + q[2] * fx - q[0] * fz;
+      L.pos[2] = pos[2] - 1.f + q[3] * fz + q[0] * fy - q[1] * fx;
+      memcpy(L.quat, q, sizeof q); L.w = 2.f * tx; L.h = 2.f * ty; sub(L, v.subImage);
+    } else if (layers[i]->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
+      const XrCompositionLayerQuad& q = *(const XrCompositionLayerQuad*)layers[i];
+      if (q.eyeVisibility == XR_EYE_VISIBILITY_RIGHT || !InWorld(q.space, q.pose, t, L.pos, L.quat)) continue;
+      L.w = q.size.width; L.h = q.size.height; sub(L, q.subImage); alpha(L, q.layerFlags);
+    } else if (layers[i]->type == XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR) {
+      const XrCompositionLayerCylinderKHR& c = *(const XrCompositionLayerCylinderKHR*)layers[i];
+      if (c.eyeVisibility == XR_EYE_VISIBILITY_RIGHT || !InWorld(c.space, c.pose, t, L.pos, L.quat)) continue;
+      L.cyl = true; L.radius = c.radius; L.angle = c.centralAngle; L.aspect = c.aspectRatio; sub(L, c.subImage); alpha(L, c.layerFlags);
+    } else continue;
+    if (L.tex) out[m++] = L;
+  }
+  Rec_Frame(cam, out, m);
+}
+
 static void EndXrFrame(const XrFrameState& fs, const XrCompositionLayerBaseHeader* const* layers, uint32_t n, const char* tag, unsigned& counter) {
   XrFrameEndInfo ei{XR_TYPE_FRAME_END_INFO};
   ei.displayTime = fs.predictedDisplayTime; ei.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
   ei.layerCount = n; ei.layers = n ? layers : nullptr;
+  if (n && Rec_Due()) RecordFrame(fs.predictedDisplayTime, layers, n);
   XrResult r = xrEndFrame(g_sess, &ei);
   if (XR_FAILED(r) && g_wristInFrame && !g_wristOff) { g_wristOff = true; Log("OpenXR: plaque PV/mana refusee par le runtime -> desactivee"); }
   g_wristInFrame = false;
@@ -1503,7 +1572,7 @@ static void EndXrFrame(const XrFrameState& fs, const XrCompositionLayerBaseHeade
 
 static bool CopyToSc(Sc& s, ID3D11DeviceContext* ctx, ID3D11Texture2D* src) {
   uint32_t idx = 0;
-  if (XR_FAILED(xrAcquireSwapchainImage(s.h, nullptr, &idx))) return false;
+  if (XR_FAILED(AcquireImage(s, &idx))) return false;
   XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
   bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(s.h, &wi));
   if (ok) ctx->CopyResource(s.img[idx].texture, src);

@@ -74,4 +74,6 @@ void View_SetHandRot(int armed, int hand, float roll, float pitch, float yaw);
 void View_SetBackbuffer(UINT w, UINT h);
 // A appeler a chaque Present : indique si l'image qui vient d'etre rendue etait une vue 3D stereo (et pour quel oeil).
 bool View_ConsumeFrame(StereoEye* out, int* eye);
+long View_DipTotal();   // appels de dessin D3D9 depuis le lancement
+bool View_BowDraw(float* frac, bool* fast);   // tension reelle de la corde lue dans le jeu ; fast = tir enchaine
 }
