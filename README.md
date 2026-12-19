@@ -123,7 +123,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
     <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Controller icons"><br><sub>Controller icons</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Redrawn inventory cells (mod rendering over a frame captured in game)"><br><sub>Redrawn inventory cells (mod rendering over a frame captured in game)</sub></td>
+    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Redrawn inventory and character sheet (mod rendering over a frame captured in game)"><br><sub>Redrawn inventory and character sheet (mod rendering over a frame captured in game)</sub></td>
   </tr>
 </table>
 

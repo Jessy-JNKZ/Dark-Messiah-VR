@@ -123,7 +123,7 @@
     <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Icônes des commandes"><br><sub>Icônes des commandes</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Cases de l'inventaire redessinées (rendu du mod sur une image relevée en jeu)"><br><sub>Cases de l'inventaire redessinées (rendu du mod sur une image relevée en jeu)</sub></td>
+    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Inventaire et fiche du personnage redessinés (rendu du mod sur une image relevée en jeu)"><br><sub>Inventaire et fiche du personnage redessinés (rendu du mod sur une image relevée en jeu)</sub></td>
   </tr>
 </table>
 
