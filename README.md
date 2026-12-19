@@ -93,7 +93,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/telekinesis.jpg" alt="Telekinesis aimed with the right hand"><br><sub>Telekinesis aimed with the right hand</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/object-label.jpg" alt="Object name shown when you can pick it up"><br><sub>Object name shown when you can pick it up</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/object-label.jpg" alt="Object name and button icon to pick it up"><br><sub>Object name and button icon to pick it up</sub></td>
   </tr>
 </table>
 

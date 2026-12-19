@@ -313,10 +313,12 @@ void View_SetRoomScale(bool on, float dz) { static int prevOn = -1; static float
   g_room = on; if (dz > 0.02f) g_roomDz = dz; if (!on) { g_roomOn = false; Input_SetRoomMove(0, 0); } Log("View: suivi du corps %s (marge %.0f cm)", on ? "actif" : "inactif", g_roomDz * 100.f); }
 static const char* kAimPanels[] = { "HudCrosshair", "HudActionIcon" };
 static VPANEL g_aimPanel[2] = {}; static bool g_aimSeen[2] = {};
+static VPANEL g_sheetPanel = 0;
 static void FindPanels(VPANEL p, int depth) {
   if (depth > 4) return;
   const char* nm = VCall<const char*>(g_ipanel, 37, p);
   if (IsTextPtr(nm)) for (int k = 0; k < 2; ++k) if (!strcmp(nm, kAimPanels[k])) g_aimPanel[k] = p;
+  if (IsTextPtr(nm) && !strcmp(nm, "HudCharacterSheet")) g_sheetPanel = p;
   int kids = VCall<int>(g_ipanel, 17, p);
   for (int i = 0; i < kids && i < 200; ++i) FindPanels(VCall<VPANEL>(g_ipanel, 18, p, i), depth + 1);
 }
@@ -357,6 +359,27 @@ static void NoteRect(int a, int b, int c, int d) {
   else { if (x0 < r.x0) r.x0 = x0; if (y0 < r.y0) r.y0 = y0; if (x1 > r.x1) r.x1 = x1; if (y1 > r.y1) r.y1 = y1; }
   ++r.n;
 }
+// Fiche du personnage : les rectangles pleins qu'elle dessine sont les fonds de ses infobulles, repris en fenetres opaques.
+struct SheetFill { int r[4]; DWORD t; };
+static SheetFill g_fills[8] = {};
+static void NoteSheetFill(int a, int b, int c, int d) {
+  bool in = false; for (int i = 0; i < g_psp; ++i) if (g_sheetPanel && g_pstack[i] == g_sheetPanel) in = true;
+  if (!in) return;
+  const int r[4] = { a < c ? a : c, b < d ? b : d, a < c ? c : a, b < d ? d : b };
+  static int seen[60][4]; static int ns = 0; int k = 0;
+  for (; k < ns; ++k) if (!memcmp(seen[k], r, sizeof r)) break;
+  if (k == ns && ns < 60) { memcpy(seen[ns++], r, sizeof r); Log("DIAG fiche : fond %d,%d - %d,%d", r[0], r[1], r[2], r[3]); }
+  const int w = r[2] - r[0], h = r[3] - r[1];
+  if (w < 90 || h < 14 || w > 1200 || h > 1400) return;   // petits traits et voile plein ecran ecartes
+  const DWORD now = GetTickCount(); int slot = 0;
+  for (int i = 0; i < 8; ++i) { if (!memcmp(g_fills[i].r, r, sizeof r)) { slot = i; break; } if (g_fills[i].t < g_fills[slot].t) slot = i; }
+  memcpy(g_fills[slot].r, r, sizeof r); g_fills[slot].t = now;
+}
+int View_SheetFills(int (*out)[4], int max) {
+  const DWORD now = GetTickCount(); int n = 0;
+  for (int i = 0; i < 8 && n < max; ++i) if (g_fills[i].t && now - g_fills[i].t < 150) memcpy(out[n++], g_fills[i].r, sizeof g_fills[i].r);
+  return n;
+}
 static void DiagDraw(int K, int a, int b, int c, int d) {   // DIAG : premiers couples (panneau courant, fonction) vus
   static unsigned seen[40][2]; static int ns = 0;
   unsigned top = g_psp > 0 ? g_pstack[g_psp - 1] : 0;
@@ -368,6 +391,7 @@ static void DiagDraw(int K, int a, int b, int c, int d) {   // DIAG : premiers c
 }
 template <int K> static void __fastcall Hook_Draw4(void* self, void* edx, int a, int b, int c, int d) {
   DiagDraw(K, a, b, c, d);
+  if (K == 0) NoteSheetFill(a, b, c, d);
   int in = InAimPanel();
   if (in == 2) NoteRect(a, b, c, d);
   if (in && g_hideAim) return;   // reticule et cadre : plus dessines (remplaces par le libelle VR)

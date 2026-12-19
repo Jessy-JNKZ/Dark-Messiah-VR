@@ -123,6 +123,8 @@ bool DecodeVtf(const Bytes& b, std::vector<UINT32>& out, int& w, int& h) {
 
 struct Icon { std::vector<UINT32> px; int w = 0, h = 0; };
 std::map<std::string, Icon> g_icons;
+std::mutex g_iconLock;   // roue (fil de dessin) et inventaire (fil du rendu)
+bool g_iconsLoaded = false;
 
 void Load() {
   Bytes script, vtf; std::vector<UINT32> atlas; int aw = 0, ah = 0;
@@ -162,10 +164,19 @@ void Load() {
 
 void ItemIcon_SetRoot(const wchar_t* gameDir) { g_root = gameDir; }
 
+bool ItemIcon_At(int k, const char** name, const UINT32** px, int* w, int* h) {
+  std::lock_guard<std::mutex> lock(g_iconLock);
+  if (!g_iconsLoaded) { g_iconsLoaded = true; Load(); }
+  if (k < 0 || k >= (int)g_icons.size()) return false;
+  auto it = g_icons.begin(); std::advance(it, k);
+  *name = it->first.c_str(); *px = it->second.px.data(); *w = it->second.w; *h = it->second.h;
+  return true;
+}
+
 bool ItemIcon_Get(const char* model, const UINT32** px, int* w, int* h) {
-  static std::mutex m; std::lock_guard<std::mutex> lock(m);   // roue (fil de dessin) et inventaire (fil du rendu)
+  std::lock_guard<std::mutex> lock(g_iconLock);
   if (!model || !model[0]) return false;
-  static bool loaded = false; if (!loaded) { loaded = true; Load(); }
+  if (!g_iconsLoaded) { g_iconsLoaded = true; Load(); }
   std::string n = model;
   const size_t s = n.find_last_of("\\/"); if (s != std::string::npos) n.erase(0, s + 1);
   const size_t dot = n.rfind('.'); if (dot != std::string::npos) n.erase(dot);

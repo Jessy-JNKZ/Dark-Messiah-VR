@@ -12,6 +12,7 @@
 #include <dxgi.h>
 #include <wrl/client.h>
 #include <vector>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include "hudback.h"
@@ -38,6 +39,7 @@ static ComPtr<ID3D11Device> g_d3d11;
 static ComPtr<ID3D11DeviceContext> g_ctx;
 static ComPtr<ID3D11Texture2D> g_rbTex, g_hudTex, g_eyeTex[2];
 static bool g_hudBlank = false;   // la texture du HUD contient deja l'image vide
+static bool g_hudKept = false;    // la texture du HUD contient l'inventaire compose pour la derniere image comparee
 // -- FXAA (anticrenelage post-traitement applique a chaque oeil, pas au HUD) --
 static bool g_fxaaCfg = true, g_fxaaOk = false, g_fxaaTried = false;
 static float g_fxaaStrength = 1.0f, g_fxaaThr = 0.05f, g_fxaaSharp = 1.0f;
@@ -283,6 +285,13 @@ static int g_alphaMode = -1;            // -1 = indetermine, 0 = alpha synthetis
 static unsigned g_alphaFrames = 0; static unsigned long long g_nz = 0, g_nzA = 0;
 static std::vector<UINT32> g_hudTmp;
 
+static void PreloadItemImages() {
+  static bool preloaded = false;
+  if (!preloaded) {   // images des objets lues en arriere-plan : pas d'arret a la premiere ouverture de la roue ou de l'inventaire
+    preloaded = true;
+    std::thread([] { const char* n; const UINT32* px; int w, h; const DWORD t = GetTickCount(); dmvr::ItemIcon_At(0, &n, &px, &w, &h); Log("Images du jeu prechargees en %lu ms", GetTickCount() - t); }).detach();
+  }
+}
 void Bridge_SetDevice(IDirect3DDevice9* dev) { g_dev = dev; }
 IDirect3DDevice9* Bridge_Device() { return g_dev; }
 void Bridge_SetHudLayout(float distance, float width) { Xr_SetHudLayout(distance, width); }
@@ -357,7 +366,7 @@ static bool Init(IDirect3DDevice9* dev, const D3DSURFACE_DESC& sd) {
   d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   HRESULT hr = g_d3d11->CreateTexture2D(&d, nullptr, g_rbTex.ReleaseAndGetAddressOf());
   if (SUCCEEDED(hr)) hr = g_d3d11->CreateTexture2D(&d, nullptr, g_hudTex.ReleaseAndGetAddressOf());
-  g_hudBlank = false;
+  g_hudBlank = false; g_hudKept = false;
   for (int e = 0; SUCCEEDED(hr) && e < 2; ++e) hr = g_d3d11->CreateTexture2D(&d, nullptr, g_eyeTex[e].ReleaseAndGetAddressOf());
   Log("Bridge: textures D3D11 %ux%u BGRA (menu, HUD, 2 yeux) -> hr=0x%08lX", d.Width, d.Height, (unsigned long)hr);
   g_hudTmp.assign((size_t)sd.Width * sd.Height, 0);
@@ -590,7 +599,24 @@ static void GrabBeltIcons(const D3DLOCKED_RECT& lr) {
     if (lit > 40) { memcpy(g_beltIcon[k], tmp, sizeof tmp); g_beltIconOk[k] = true; }
   }
 }
+// Inventaire ouvert, l'image est le plus souvent immobile : tant que ni elle ni les reglages ne changent, la texture deja
+// composee est gardee (comparer coute bien moins que recomposer et renvoyer).
+struct HudKey { UINT w, h; float bright, opacity; int alphaMode, nTips; bool parry; int tips[8][4]; dmvr::InvCell cells[dmvr::INV_CELLS]; };
+static bool SameHud(const D3DLOCKED_RECT& lr, const HudKey& key, bool kept) {
+  static HudKey last; static std::vector<UINT32> prev;
+  const size_t row = (size_t)g_w * 4;
+  bool same = kept && prev.size() == (size_t)g_w * g_h && !memcmp(&last, &key, sizeof key);
+  for (UINT y = 0; same && y < g_h; ++y) same = !memcmp(&prev[(size_t)y * g_w], (const BYTE*)lr.pBits + (size_t)y * lr.Pitch, row);
+  if (!same) {
+    memcpy(&last, &key, sizeof key); prev.resize((size_t)g_w * g_h);
+    for (UINT y = 0; y < g_h; ++y) memcpy(&prev[(size_t)y * g_w], (const BYTE*)lr.pBits + (size_t)y * lr.Pitch, row);
+  }
+  static unsigned total = 0, reused = 0; ++total; if (same) ++reused;
+  if (total >= 200) { Log("HUD inventaire : %u images reprises sur %u", reused, total); total = reused = 0; }
+  return same;
+}
 static void UploadHud(const D3DLOCKED_RECT& lr) {
+  const bool kept = g_hudKept; g_hudKept = false;
   if (InterlockedExchange(&g_hudDumpReq, 0)) DumpHud(lr);
   {   // DIAG : une capture du HUD par resolution, 10 s apres l'arrivee en jeu (mesure de la barre d'objets)
     static UINT dumpedW = 0, dumpedH = 0; static DWORD since = 0;
@@ -632,6 +658,14 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     } else g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, lr.pBits, (UINT)lr.Pitch, 0);
     return;
   }
+  const bool keepable = backing && !(g_beltGrab && !g_gameBars) && g_heavyCharge < 0.f;
+  static HudKey key; memset(&key, 0, sizeof key);
+  key.nTips = View_SheetFills(key.tips, 8);
+  if (keepable) {
+    key.w = g_w; key.h = g_h; key.bright = g_hudBright; key.opacity = g_hudOpacity; key.alphaMode = g_alphaMode; key.parry = g_parryOn;
+    memcpy(key.cells, g_invCells, sizeof key.cells);
+    if (SameHud(lr, key, kept && !g_hudLutDirty)) { g_hudKept = true; return; }
+  }
   if (g_hudLutDirty) BuildHudLut(g_alphaMode == 1);
   const bool hide = g_beltGrab && !g_gameBars;   // en jeu seulement : l'inventaire et les menus restent intacts
   const int cw = (int)(g_w + HB_CELL - 1) / HB_CELL, ch = (int)(g_h + HB_CELL - 1) / HB_CELL;
@@ -662,9 +696,11 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     HudBackCells(wall, cw, ch, inside);
     HudBackApply((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, inside, cw, tone);
     dmvr::InvDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, g_invCells, tone);
+    for (int i = 0; i < key.nTips; ++i) dmvr::TipDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, key.tips[i]);
   }
   DrawHeavy(g_hudTmp.data());
   g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0);
+  g_hudKept = keepable;
 }
 
 static bool g_inStereo = false;
@@ -744,6 +780,7 @@ void Bridge_OnFrame(IDirect3DDevice9* dev, bool /*deviceIsEx*/) {
   if (g_w && (sd.Width != g_w || sd.Height != g_h || sd.Format != g_fmt)) Bridge_ReleaseD3D9();
   if (!g_w) {
     g_dev = dev;
+    PreloadItemImages();
     if (!Init(dev, sd)) { g_failed = true; bb->Release(); Log("Bridge: initialisation ECHEC -> pont desactive"); return; }
     g_w = sd.Width; g_h = sd.Height; g_fmt = sd.Format; g_ready = true;
     Log("Bridge: mode = READBACK asynchrone (scene + HUD separes en stereo)");

@@ -93,7 +93,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/telekinesis.jpg" alt="Télékinésie visée avec la main droite"><br><sub>Télékinésie visée avec la main droite</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/object-label.jpg" alt="Nom de l'objet affiché quand on peut le ramasser"><br><sub>Nom de l'objet affiché quand on peut le ramasser</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/object-label.jpg" alt="Nom de l'objet et icône de la touche pour le ramasser"><br><sub>Nom de l'objet et icône de la touche pour le ramasser</sub></td>
   </tr>
 </table>
 
