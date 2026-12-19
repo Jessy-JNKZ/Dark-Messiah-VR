@@ -47,6 +47,22 @@
   </tr>
 </table>
 
+### In motion
+
+<table>
+  <tr>
+    <td align="center"><img src="images/clips/wheel-daggers.webp" width="400" alt="Picking the daggers from the wheel"><br><sub>Picking the daggers from the wheel</sub></td>
+    <td align="center"><img src="images/clips/daggers.webp" width="400" alt="The daggers follow both hands"><br><sub>The daggers follow both hands</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="images/clips/sword-shield.webp" width="400" alt="Sword and shield"><br><sub>Sword and shield</sub></td>
+    <td align="center"><img src="images/clips/hammer.webp" width="400" alt="The hammer in hand"><br><sub>The hammer in hand</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="images/clips/two-hands.webp" width="400" alt="Switching weapons, playing with both hands"><br><sub>Switching weapons, playing with both hands</sub></td>
+  </tr>
+</table>
+
 ### Weapons
 
 <table>

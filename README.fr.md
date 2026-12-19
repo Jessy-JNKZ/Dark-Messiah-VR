@@ -47,6 +47,22 @@
   </tr>
 </table>
 
+### En mouvement
+
+<table>
+  <tr>
+    <td align="center"><img src="images/clips/wheel-daggers.webp" width="400" alt="Choisir les dagues à la roue"><br><sub>Choisir les dagues à la roue</sub></td>
+    <td align="center"><img src="images/clips/daggers.webp" width="400" alt="Les dagues suivent les deux mains"><br><sub>Les dagues suivent les deux mains</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="images/clips/sword-shield.webp" width="400" alt="Épée et bouclier"><br><sub>Épée et bouclier</sub></td>
+    <td align="center"><img src="images/clips/hammer.webp" width="400" alt="Le marteau en main"><br><sub>Le marteau en main</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="images/clips/two-hands.webp" width="400" alt="Changement d'arme et jeu à deux mains"><br><sub>Changement d'arme et jeu à deux mains</sub></td>
+  </tr>
+</table>
+
 ### Armes
 
 <table>
