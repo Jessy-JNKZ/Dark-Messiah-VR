@@ -14,6 +14,7 @@
 #include <vector>
 #include <cmath>
 #include <cstdio>
+#include "hudback.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -387,6 +388,9 @@ bool Bridge_SplitScene() {
 // paraissaient bien plus sombres et plus transparentes que dans le jeu. Table [alpha][valeur] -> couleur corrigee (sRGB).
 static float g_hudBright = 0.8f, g_hudOpacity = 1.f; static bool g_hudLutDirty = true, g_hudFix = true;
 static BYTE g_hudLut[256][256], g_hudAlpha[256], g_alphaFix[256];
+static bool g_invOpen = false, g_invBackOn = true;
+void Bridge_SetInventoryBack(bool open) { g_invOpen = open; }
+void Bridge_SetInventoryBackOn(bool on) { g_invBackOn = on; }
 void Bridge_SetHudLook(float brightness, float opacity, bool fix) {
   if (fix != g_hudFix) { g_hudFix = fix; Log("HUD: correction %s", fix ? "activee" : "desactivee (HUD brut)"); }
   if (brightness != g_hudBright || opacity != g_hudOpacity) { g_hudBright = brightness; g_hudOpacity = opacity; g_hudLutDirty = true; }
@@ -614,7 +618,8 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     return;
   }
   g_hudBlank = false;
-  if (g_alphaMode == 1 && !g_hudFix) {   // HUD brut (sans correction)
+  const bool backing = g_invOpen && g_invBackOn;
+  if (g_alphaMode == 1 && !g_hudFix && !backing) {   // HUD brut (sans correction)
     const bool hideRaw = g_beltGrab && !g_gameBars;
     if (hideRaw || (HeavyBarOn() && g_heavyCharge >= 0.f)) {   // HUD du jeu masque en jeu et/ou indicateur : copie puis retouches
       if (hideRaw) memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4);
@@ -626,6 +631,9 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
   }
   if (g_hudLutDirty) BuildHudLut(g_alphaMode == 1);
   const bool hide = g_beltGrab && !g_gameBars;   // en jeu seulement : l'inventaire et les menus restent intacts
+  const int cw = (int)(g_w + HB_CELL - 1) / HB_CELL, ch = (int)(g_h + HB_CELL - 1) / HB_CELL;
+  static std::vector<unsigned char> wall, inside;
+  if (backing) wall.assign((size_t)cw * ch, 0);
   if (hide) memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4);   // tout le HUD du jeu est remplace en VR (plaque, roue)
   else for (UINT y = 0; y < g_h; ++y) {
     const UINT32* s = (const UINT32*)((const BYTE*)lr.pBits + (size_t)y * lr.Pitch);
@@ -635,6 +643,7 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
       if (!(v & 0x00FFFFFF) && (g_alphaMode != 1 || !(v >> 24))) { d[x] = 0; continue; }   // pixel vide (le plus frequent)
       UINT32 b = v & 255, g = (v >> 8) & 255, r = (v >> 16) & 255, a;
       UINT32 m = r > g ? r : g; if (b > m) m = b;
+      if (backing && m > 24) wall[(size_t)(y / HB_CELL) * cw + x / HB_CELL] = 1;
       // L'alpha du moteur n'est pas toujours fiable (texte/menus additifs : couleur sans alpha) : en couleurs
       // pre-multipliees, l'alpha vaut au moins la plus forte composante.
       a = g_alphaMode == 1 ? g_alphaFix[v >> 24] : 0;
@@ -642,6 +651,13 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
       const BYTE* L = g_hudLut[a];
       d[x] = (UINT32)L[b] | ((UINT32)L[g] << 8) | ((UINT32)L[r] << 16) | ((UINT32)g_hudAlpha[a] << 24);
     }
+  }
+  if (backing && !hide) {
+    static unsigned char tone[256]; static float toneFor = -1.f;
+    if (toneFor != g_hudBright) { toneFor = g_hudBright;
+      for (int v = 0; v < 256; ++v) tone[v] = (unsigned char)(LinToSrgb(fminf(SrgbToLin(v / 255.f) * g_hudBright, 1.f)) * 255.f + 0.5f); }
+    HudBackCells(wall, cw, ch, inside);
+    HudBackApply((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, inside, cw, tone);
   }
   DrawHeavy(g_hudTmp.data());
   g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0);

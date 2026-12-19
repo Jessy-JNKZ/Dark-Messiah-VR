@@ -1,4 +1,4 @@
-// Panneau de reglages VR : lignes [-] valeur [+] / bascules, dessine avec GDI, applique en direct et ecrit le .ini.
+﻿// Panneau de reglages VR : lignes [-] valeur [+] / bascules, dessine avec GDI, applique en direct et ecrit le .ini.
 #include "ui.h"
 #include "log.h"
 #include "view.h"
@@ -8,6 +8,7 @@
 #include "theme.h"
 #include "texpack.h"
 #include "logo.h"
+#include "figure.h"
 #include <vector>
 #include <windows.h>
 #include <shellapi.h>
@@ -18,7 +19,7 @@
 
 namespace dmvr {
 enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
-          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, FASTWATER, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
+          HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, FASTWATER, NOCKANIM, WEAPHELP, INVBACK, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
   { "Champ de vision (deg)",     false,  90, 150, 5,   L"Stereo", L"HFov",         130, "%.0f" },
@@ -78,7 +79,7 @@ static Row g_rows[N_ROWS] = {
   { "Attaque lourde : charge (s)",   false, 0.3f,  2, 0.1f, L"Sword", L"HeavyTime",     0.8f, "%.1f" },
   { "Attaque lourde : vibrations",   true,    0,   1, 1,   L"Sword", L"HeavyHaptics",   1, "" },
   { "Barre HUD (remplacee par la lame)",  true,    0,   1, 1,   L"Sword", L"HeavyBar",       0, "" },
-  { "Arc : halo et vibrations",      true,    0,   1, 1,   L"Bow",   L"DrawFeedback",   1, "" },
+  { "Arc : vibrations de tension",      true,    0,   1, 1,   L"Bow",   L"DrawFeedback",   1, "" },
   { "Arc : temps de tension (s)",    false, 0.3f,  6, 0.1f, L"Bow",   L"DrawTime",       2.2f, "%.1f" },
   { "Arc : jauge de charge (HUD)",   true,    0,   1, 1,   L"Bow",   L"DrawGauge",      1, "" },
   { "Vibrations : intensite",        false,   0,   2, 0.1f, L"Feel",  L"HapticGain",     1.0f, "%.1f" },
@@ -89,7 +90,7 @@ static Row g_rows[N_ROWS] = {
   { "FSR : agrandissement (x)",      false,   1, 2.5f, 0.1f, L"Render", L"FSRScale",    1.5f, "%.1f" },
   { "FSR : nettete",                 false,   0,   1, 0.1f, L"Render", L"FSRSharpness", 1, "%.1f" },
   { "Rendu adapte au casque",        true,    0,   1, 1,   L"Render", L"FitHmd",        1, "" },
-  { "Rendu adapte : hauteur (px)",   false, 720, 2880, 40, L"Render", L"FitHeight",  1400, "%.0f" },
+  { "Resolution du jeu (2 relances)",  false, 720, 2880, 40, L"Render", L"FitHeight",  1400, "%.0f" },
   { "Main gauche arc tendu : position X (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosXL", 0, "%.1f" },
   { "Main gauche arc tendu : position Y (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosYL", 0, "%.1f" },
   { "Main gauche arc tendu : position Z (cm)", false, -20, 20, 0.5f, L"DrawHand", L"PosZL", 0, "%.1f" },
@@ -129,7 +130,7 @@ static Row g_rows[N_ROWS] = {
   { "Fleche : decalage lateral (cm)",   false, -30, 30, 1, L"Bow", L"ArrowOffX", 0, "%.0f" },
   { "Fleche : decalage avant/arriere (cm)", false, -30, 30, 1, L"Bow", L"ArrowOffY", 0, "%.0f" },
   { "Fleche : hauteur de depart (cm)",  false, -30, 30, 1, L"Bow", L"ArrowOffZ", 0, "%.0f" },
-  { "Fleche : inclinaison du tir (deg, + = vers le haut)", false, -15, 15, 0.5f, L"Bow", L"ArrowPitch", 3, "%.1f" },
+  { "Fleche : inclinaison du tir (deg, + = vers le haut)", false, -15, 15, 0.5f, L"Bow", L"ArrowPitch", 0, "%.1f" },
   { "Jauge : decalage lateral (cm)", false, -15, 15, 0.5f, L"Bow", L"GaugeX", -1, "%.1f" },
   { "Jauge : hauteur du bas (cm)", false, -10, 40, 1, L"Bow", L"GaugeY", 8, "%.0f" },
   { "Jauge : longueur (cm)", false, 10, 50, 1, L"Bow", L"GaugeLen", 16, "%.0f" },
@@ -174,12 +175,15 @@ static Row g_rows[N_ROWS] = {
   { "Curseur fige au clic (menus)", true, 0, 1, 1, L"Feel", L"ClickLock", 1, "" },
   { "Balancement de la tête en marchant", true, 0, 1, 1, L"Comfort", L"HeadBob", 0, "" },
   { "Eau simple, sans reflets (plus fluide)", true, 0, 1, 1, L"Render", L"FastWater", 1, "" },
+  { "Arc : animation d'encochage du jeu", true, 0, 1, 1, L"Bow", L"NockAnim", 1, "" },
+  { "Aide des commandes de l'arme (bas à droite)", true, 0, 1, 1, L"Hud", L"WeaponHelp", 1, "" },
+  { "Inventaire : fond sombre derrière les panneaux", true, 0, 1, 1, L"Hud", L"InventoryBack", 1, "" },
 };
 // Reglages montres sans « Reglages avances » : ce qu'un joueur peut vouloir changer. Les reglages de placement des armes restent visibles.
 static bool Basic(int r) {
   if ((r >= SWORD0 && r < SWORDP + 3) || (r >= WPN0 && r < WPN0 + 24) || (r >= SPL0 && r < SPL0 + 4) || (r >= WGT0 && r < WGT0 + 6) || (r >= BOW0 && r < BOW0 + 3) || (r >= BOWPOS && r < BOWPOS + 3)) return true;
   static const int k[] = { FXAA, FXSHARP, HUDDIST, HUDW, HUDAIM, HUDGAME, MENUDIST, MENUW, SNAP, ROOM, COMF0, COMF0 + 1, COMF0 + 2, COMF0 + 3, COMF0 + 4,
-                           FSR0, FSR0 + 1, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BOWFX0 + 2, BLD0, ADV, SHPAR, HEADBOB, SPELLB, FASTWATER };
+                           FSR0, FSR0 + 1, FSR0 + 4, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BLD0, ADV, SHPAR, HEADBOB, SPELLB, FASTWATER, NOCKANIM, WEAPHELP, INVBACK };
   for (int v : k) if (v == r) return true;
   return false;
 }
@@ -200,7 +204,8 @@ struct Group { const char* title; int tab, nseg; GSeg seg[3]; bool strip, tex; }
 static const Group g_groups[] = {
   { "Image",                      1, 1, { { nullptr, HFOV, 5, false } }, false, false },
   { "Nettete et fluidite (FSR, rendu)", 1, 3, { { nullptr, FSR0, 5, false }, { "Textures", FILT0, 2, false }, { "Mesure", FPS0, 1, false } }, true, false },
-  { "HUD",                        1, 1, { { nullptr, HUDDIST, 9, false } }, true, false },
+  { "HUD",                        1, 2, { { nullptr, HUDDIST, 9, false }, { "Inventaire", INVBACK, 1, false } }, true, false },
+  { "Aide des commandes",         1, 1, { { nullptr, WEAPHELP, 1, false } }, false, false },
   { "Menus",                      1, 1, { { nullptr, MENUDIST, 3, false } }, true, false },
   { "Confort", 1, 3, { { nullptr, SNAP, 3, false }, { "Rotation fluide", COMF0, 2, false }, { "Vignette de confort", COMF0 + 2, 3, false } }, false, false },
   { "Caméra en marchant", 1, 1, { { nullptr, HEADBOB, 1, false } }, false, false },
@@ -220,10 +225,10 @@ static const Group g_groups[] = {
   { "Dague gauche",               3, 2, { { "Position dans la main", WPN0 + 18, 3, true }, { "Rotation dans la main", WPN0 + 21, 3, true } }, true, false },
   { "Baton",                      3, 2, { { "Position dans la main", WPN0 + 6, 3, true }, { "Rotation dans la main", WPN0 + 9, 3, true } }, true, false },
   { "Bouclier",                   3, 3, { { "Position dans la main", WPN0 + 12, 3, true }, { "Rotation dans la main", WPN0 + 15, 3, true }, { "Parade", SHPAR, 1, false } }, true, false },
-  { "Arc",                        3, 3, { { "Position dans la main", BOWPOS, 3, true }, { "Rotation dans la main", BOW0, 3, true }, { "Tension", BOWFX0, 3, false } }, true, false },
+  { "Arc",                        3, 3, { { "Position dans la main", BOWPOS, 3, true }, { "Rotation dans la main", BOW0, 3, true }, { "Tension", BOWFX0, 2, false } }, true, false },
   { "Melee : gestes et attaques", 3, 3, { { nullptr, SWING0, 7, false }, { "Barre sur la lame", BLD0, 2, false }, { "Animation", BLD0 + 9, 1, false } }, true, false },
   { "Melee : jauge de charge",    3, 1, { { nullptr, BLD0 + 2, 7, false } }, false, false },
-  { "Arc : corde, fleche et jauge", 3, 2, { { nullptr, NOCK, 2, false }, { "Depart, direction et jauge", ARR0, 11, false } }, true, false },
+  { "Arc : corde et fleche", 3, 3, { { nullptr, NOCK, 2, false }, { "Depart et direction", ARR0, 4, false }, { "Encochage", NOCKANIM, 1, false } }, true, false },
   { "Arc tendu : arc",            3, 1, { { "Rotation", BOW0 + 3, 3, true } }, true, false },
   { "Arc tendu : main gauche",    3, 2, { { "Position", DHAND0, 3, true }, { "Rotation", DHAND0 + 3, 3, true } }, true, false },
   { "Arc tendu : main droite",    3, 2, { { "Position", DHAND0 + 6, 3, true }, { "Rotation", DHAND0 + 9, 3, true } }, true, false },
@@ -367,6 +372,7 @@ static void Apply() {
   Input_SetFitHmd(g_rows[FSR0 + 3].val > 0.5f, (int)g_rows[FSR0 + 4].val);
   Bridge_SetHudLayout(g_rows[HUDDIST].val, g_rows[HUDW].val);
   Bridge_SetHudLook(g_rows[HUDBRI].val, g_rows[HUDOPA].val, g_rows[HUDFIX].val > 0.5f);
+  Bridge_SetInventoryBackOn(g_rows[INVBACK].val > 0.5f);
   Bridge_SetGameBars(g_rows[HUDGAME].val > 0.5f);
   View_SetHideAim(g_rows[HUDAIM].val < 0.5f);
   Xr_SetPointScale(g_rows[PSCALE].val);
@@ -376,6 +382,7 @@ static void Apply() {
   Input_SetSnapDeg(g_rows[SNAP].val);
   Input_SetTurn(g_rows[COMF0].val > 0.5f, g_rows[COMF0 + 1].val);
   Bridge_SetFilter((int)(g_rows[FILT0].val + 0.5f), g_rows[FILT0 + 1].val);
+  Xr_SetWeaponHelpOn(g_rows[WEAPHELP].val > 0.5f);
   Xr_SetShowFps(g_rows[FPS0].val > 0.5f);
   Xr_SetVignette(g_rows[COMF0 + 2].val > 0.5f, g_rows[COMF0 + 3].val, g_rows[COMF0 + 4].val);
   View_SetRoomScale(g_rows[ROOM].val > 0.5f, g_rows[ROOMDZ].val * 0.01f);
@@ -396,6 +403,7 @@ static void Apply() {
   Input_SetShieldParry(g_rows[SHPAR].val * 0.01f);
   Input_SetHeadBob(g_rows[HEADBOB].val > 0.5f);
   Input_SetFastWater(g_rows[FASTWATER].val > 0.5f);
+  View_SetNockAnim(g_rows[NOCKANIM].val > 0.5f);
   Xr_SetStabilize(g_rows[WGT0].val * 0.01f);
   Input_SetWeights(g_rows[WGT0 + 1].val * 0.01f, g_rows[WGT0 + 2].val * 0.01f, g_rows[WGT0 + 3].val * 0.01f, g_rows[WGT0 + 4].val * 0.01f, g_rows[WGT0 + 5].val > 0.5f);
   View_SetSpellOrigin(g_rows[SPL0].val > 0.5f, g_rows[SPL0 + 1].val, g_rows[SPL0 + 2].val, g_rows[SPL0 + 3].val, g_rows[SPL0 + 4].val, g_rows[SPL0 + 5].val);
@@ -836,48 +844,9 @@ static void Arrow(HDC dc, int x0, int y0, int x1, int y1, COLORREF c, int pw, bo
   }
   SelectObject(dc, op); DeleteObject(pen);
 }
-// Silhouette de face, pictogramme en segments arrondis. seated : assis (chaise) ; tpose : bras en croix.
-struct Seg { float x0, y0, x1, y1, w; };
-static void DrawSegs(HDC dc, int cx, int top, int H, const Seg* s, int n, COLORREF fill, COLORREF edge, int o) {
-  for (int pass = 0; pass < 2; ++pass) {
-    LOGBRUSH lb{ BS_SOLID, pass ? fill : edge, 0 };
-    for (int i = 0; i < n; ++i) {
-      int w = (int)(s[i].w * H) + (pass ? 0 : 2 * o);
-      HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, w, &lb, 0, nullptr);
-      HGDIOBJ op = SelectObject(dc, pen);
-      MoveToEx(dc, cx + (int)(s[i].x0 * H), top + (int)(s[i].y0 * H), nullptr);
-      LineTo(dc, cx + (int)(s[i].x1 * H) + 1, top + (int)(s[i].y1 * H));
-      SelectObject(dc, op); DeleteObject(pen);
-    }
-  }
-}
+// Silhouette de face (figure.h) : assis (chaise) ou debout, bras le long du corps ou en croix.
 static void Figure(HDC dc, int cx, int top, int H, bool seated, bool tpose, COLORREF body, COLORREF edge, COLORREF armCol) {
-  using theme::Ref;
-  const int o = 3;
-  if (seated) {   // chaise derriere la silhouette
-    const Seg ch[] = { {-0.17f, 0.56f, 0.17f, 0.56f, 0.022f}, {-0.16f, 0.56f, -0.16f, 0.99f, 0.016f}, {0.16f, 0.56f, 0.16f, 0.99f, 0.016f}, {-0.17f, 0.28f, -0.17f, 0.56f, 0.016f}, {0.17f, 0.28f, 0.17f, 0.56f, 0.016f} };
-    DrawSegs(dc, cx, top, H, ch, 5, Ref(theme::SILVER_LO), Ref(theme::SILVER_LO), 0);
-  }
-  std::vector<Seg> b;
-  b.push_back({ 0.f, 0.078f, 0.f, 0.078f, 0.135f });                 // tete
-  b.push_back({ 0.f, 0.13f, 0.f, 0.19f, 0.05f });                    // cou
-  b.push_back({ 0.f, 0.25f, 0.f, 0.46f, 0.17f });                   // torse
-  b.push_back({ -0.095f, 0.21f, 0.095f, 0.21f, 0.075f });            // epaules
-  if (!seated) {
-    b.push_back({ -0.048f, 0.5f, -0.055f, 0.96f, 0.08f }); b.push_back({ 0.048f, 0.5f, 0.055f, 0.96f, 0.08f });
-    b.push_back({ -0.06f, 0.985f, -0.105f, 0.985f, 0.034f }); b.push_back({ 0.06f, 0.985f, 0.105f, 0.985f, 0.034f });
-  } else {
-    b.push_back({ -0.05f, 0.52f, -0.07f, 0.62f, 0.08f }); b.push_back({ 0.05f, 0.52f, 0.07f, 0.62f, 0.08f });
-    b.push_back({ -0.07f, 0.64f, -0.07f, 0.955f, 0.07f }); b.push_back({ 0.07f, 0.64f, 0.07f, 0.955f, 0.07f });
-    b.push_back({ -0.075f, 0.985f, -0.12f, 0.985f, 0.034f }); b.push_back({ 0.075f, 0.985f, 0.12f, 0.985f, 0.034f });
-  }
-  DrawSegs(dc, cx, top, H, b.data(), (int)b.size(), body, edge, o);
-  std::vector<Seg> a;
-  for (int sd = -1; sd <= 1; sd += 2) {
-    if (tpose) a.push_back({ sd * 0.105f, 0.21f, sd * 0.5f, 0.21f, 0.044f });
-    else a.push_back({ sd * 0.125f, 0.225f, sd * 0.155f, 0.5f, 0.044f });
-  }
-  DrawSegs(dc, cx, top, H, a.data(), (int)a.size(), armCol, edge, o);
+  figure::Draw(dc, cx, top, H, seated, tpose, body, edge, armCol, theme::Ref(theme::SILVER_LO));
 }
 static const RECT kPostZone[2] = { { 230, 430, 730, 1040 }, { 870, 430, 1370, 1040 } };
 static int g_calHover = -1; static float g_calCurU = -1.f, g_calCurV = -1.f;
@@ -983,7 +952,7 @@ bool Ui_RenderCalib(UINT32* px, float aspect) {
     // gachettes sous les mains
     for (int sd = -1; sd <= 1; sd += 2) {
       const bool tl = (g_calTrig >> (sd < 0 ? 0 : 1)) & 1;
-      int hx = cx + sd * (int)(0.495f * H), hy = top + (int)(0.2f * H);
+      int hx = cx + sd * (int)(0.495f * H), hy = top + (int)((g_standing ? 0.2f : 0.32f) * H);
       Disc(dc, hx, hy + 56, 20, Ref(tl ? CYAN_HI : CELL), Ref(SILVER), 3);
     }
     RECT hr{ 150, 950, CAL_W - 150, 1010 };

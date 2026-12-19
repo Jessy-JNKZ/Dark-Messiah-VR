@@ -20,3 +20,13 @@ else()
   file(COPY "${DLL}" DESTINATION "${DEPLOY_DIR}/bin")
   message(STATUS "DLL deployee -> ${DEPLOY_DIR}/bin")
 endif()
+
+# DXVK livre avec le mod (le mod le copie lui-meme a cote de mm.exe)
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../deps/dxvk" DESTINATION "${DEPLOY_DIR}")
+message(STATUS "DXVK deploye -> ${DEPLOY_DIR}/dxvk")
+
+# Icones des commandes
+file(GLOB _icons "${CMAKE_CURRENT_LIST_DIR}/../assets/icons/*.png")
+list(FILTER _icons EXCLUDE REGEX "(apercu|_medaillon)")
+file(COPY ${_icons} DESTINATION "${DEPLOY_DIR}/icons")
+message(STATUS "Icones deployees -> ${DEPLOY_DIR}/icons")

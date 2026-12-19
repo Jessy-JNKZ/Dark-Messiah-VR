@@ -417,7 +417,7 @@ static void Localized(const char* token, wchar_t* out, size_t n) {
   out[k] = 0; size_t L = wcslen(out); if (L > 5 && !wcscmp(out + L - 5, L" name")) out[L - 5] = 0;
 }
 int Input_ReadBelt(BeltSlot out[9]) {
-  for (int i = 0; i < 9; ++i) { out[i].used = out[i].active = false; out[i].count = 0; out[i].name[0] = 0; }
+  for (int i = 0; i < 9; ++i) { out[i].used = out[i].active = false; out[i].count = 0; out[i].name[0] = 0; memset(out[i].model, 0, sizeof out[i].model); }
   if (!g_entList) return 0;
   int found = 0;
   __try {
@@ -437,6 +437,7 @@ int Input_ReadBelt(BeltSlot out[9]) {
       char tok[64] = ""; if (it) strncpy_s(tok, it + 0xF78, _TRUNCATE);
       out[slot].used = true; out[slot].active = ih == act; out[slot].count = *(int*)(inv + 0x1450 + i * 4);
       Localized(tok, out[slot].name, 48);
+      View_EntityModel(it, out[slot].model, (int)sizeof out[slot].model);
       ++found;
     }
   } __except (EXCEPTION_EXECUTE_HANDLER) { static bool e = false; if (!e) { e = true; Log("Input: lecture de la barre : exception"); } }
@@ -805,7 +806,7 @@ void Input_Tick() {
     if (in.trigger[0] > 0.5f && in.trigger[1] < 0.3f) g_hand = 0; else if (in.trigger[1] > 0.5f) g_hand = 1;
     Xr_SetPointing(true, g_hand, !world || !g_everInGame);
     Xr_SetWristStats(false, 0, 0, 0, 0);
-    Bridge_SetBeltGrab(false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
+    Bridge_SetBeltGrab(false); Bridge_SetInventoryBack(world && gameUi != 1); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
     if (g_wheelOn) { g_wheelOn = false; Xr_SetWheel(false, nullptr); }
     static bool prevClkL = false, prevTrig = false;
     if (in.thumbClick[0] && !prevClkL) Ui_Toggle();             // clic stick gauche : afficher/masquer les reglages VR
@@ -905,6 +906,7 @@ void Input_Tick() {
   }
   if (!pointing) WeaponDiag();
   Bridge_SetBeltGrab(world);
+  Bridge_SetInventoryBack(false);
   { float hp, mhp, mn, mmn; bool ok = Input_PlayerStats(&hp, &mhp, &mn, &mmn);   // jauges sur le dos de la main gauche
     if (!ok) hp = mhp = mn = mmn = -1.f;                                        // valeurs inconnues : la plaque s'affiche avec "?"
     Xr_SetWristStats(world, hp, mhp, mn, mmn);
@@ -1040,6 +1042,11 @@ void Input_Tick() {
     Xr_SetHandWeight(1, right); Xr_SetHandWeight(0, left);
   }
   const bool freeR = !g_melee && !g_spell, freeL = !g_bow && !g_dagger && !View_ShieldHeld();
+  {   // aide a l'ecran : les commandes de ce qu'on tient
+    int kind = WH_NONE;
+    if (!g_wheelOn) kind = View_Carrying() ? WH_CARRY : g_bow ? WH_BOW : g_tk ? WH_TK : g_spell ? WH_SPELL : !g_melee ? WH_NONE : View_ShieldHeld() ? WH_SHIELD : g_dagger ? WH_DAGGER : WH_MELEE;
+    Xr_SetWeaponHelp(kind, g_swingOn, g_heavyOn, g_parryOn);
+  }
   Xr_SetGripState(g_tk ? 4 : (freeR && freeL ? 0 : (freeL ? 1 : (freeR ? 2 : 3))));
   Key(SC_E, (freeR && in.squeeze[1] > 0.6f) || (freeL && in.squeeze[0] > 0.6f));
   Key(SC_TAB, in.secondary[0]);                     // Y : journal
@@ -1221,7 +1228,7 @@ void Input_Tick() {
     if (p && !wasParry && g_heavyHap) Xr_Haptic(1, 0.6f, 50);
     Bridge_SetParry(false); Xr_SetBladeParry(p); wasParry = p;
   }
-  // Arc : pendant que la gachette droite tend la corde, halo (orange -> dore quand le tir est a pleine puissance) et vibrations
+  // Arc : pendant que la gachette droite tend la corde, vibrations (pas de jauge : l'animation du jeu montre la tension)
   // qui simulent la tension : grondement dans la main qui tire (droite) proportionnel a l'ecartement des mains, petits craquements,
   // un declic quand la corde est tendue a fond, puis le claquement de la corde au tir (main de l'arc surtout).
   {
@@ -1236,7 +1243,6 @@ void Input_Tick() {
     // La jauge suit l'animation de l'arc du jeu (vide pendant l'encochage) ; a defaut, le temps de tension regle.
     float gameFrac = 0.f; bool fast = false; const bool game = g_bow && View_BowDraw(&gameFrac, &fast);
     static bool sawGame = false, wasFill = false;
-    Xr_SetBowGaugeFast(game && fast);
     if (game && gameFrac > 0.f && !wasFill) Log("Input: arc - tension dans le jeu (%s)", fast ? "enchainee" : "normale");
     wasFill = game && gameFrac > 0.f;
     if (pull && !drawing) sawGame = false;
@@ -1256,11 +1262,7 @@ void Input_Tick() {
         if (t >= nextCreak) { a += 0.18f; nextCreak = t + 0.18 + 0.12 * (1.f - tens); }   // craquement des fibres
         Xr_Haptic(1, fminf(a, 1.f), 45); Xr_Haptic(0, fminf(a * 0.35f, 1.f), 45); nextHap = t + 0.04;
       }
-      Bridge_SetHeavy(prog < 1.f ? prog : 1.f, 1.f);
-      Xr_SetBowGauge(prog);
-    } else if (game && g_bowFx && gameFrac > 0.f) { Bridge_SetHeavy(gameFrac, 1.f); Xr_SetBowGauge(gameFrac); }   // relache tot : le jeu finit la tension puis tire
-    else if (!game && g_bow && g_bowFx && t - postT < g_bowTime) { float p = (float)((t - postT) / g_bowTime); Bridge_SetHeavy(p, 1.f); Xr_SetBowGauge(p); }   // relache tot : le tir part a la fin de la charge, la jauge continue
-    else Xr_SetBowGauge(g_bow ? 0.f : -1.f);   // arc en main : la jauge reste visible (vide)
+    }
   }
   // Arme de melee avec gestes actifs : les gachettes ne frappent / ne parent plus (seuls les gestes le font ; la gachette droite
   // ne sert qu'a armer l'attaque lourde main haute). Arc, sorts, mains nues : gachettes comme avant.

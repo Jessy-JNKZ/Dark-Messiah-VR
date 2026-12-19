@@ -43,7 +43,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/sword-gauge.jpg" alt="Jauge de charge et de parade sur le dos de la main droite"><br><sub>Jauge de charge / parade sur le dos de la main droite</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/bow-gauge.jpg" alt="Jauge de tension fixée à l'arc"><br><sub>Jauge de tension fixée à l'arc</sub></td>
+    <td align="center" width="50%"><img src="images/hud/on-screen-help.png" alt="Aide à l'écran : les commandes de l'arme tenue"><br><sub>Aide à l'écran : les commandes de l'arme tenue</sub></td>
   </tr>
 </table>
 
@@ -60,7 +60,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/bow-draw.jpg" alt="Tirer à l'arc à deux mains"><br><sub>Tirer à l'arc à deux mains</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/bow-hold.jpg" alt="Arc tenu en main gauche avec sa jauge de tension"><br><sub>Arc tenu en main gauche avec sa jauge de tension</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/bow-hold.jpg" alt="Arc tenu en main gauche"><br><sub>Arc tenu en main gauche</sub></td>
   </tr>
 </table>
 
@@ -91,9 +91,20 @@
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="images/hud/bow-lens.png" alt="Loupe de visée de l'arc"><br><sub>Loupe de visée de l'arc</sub></td>
-    <td align="center" width="33%"><img src="images/hud/health-mana-ring.png" alt="Anneau PV / mana"><br><sub>Anneau PV / mana</sub></td>
-    <td align="center" width="33%"><img src="images/hud/belt-wheel.png" alt="Roue de la barre d'objets"><br><sub>Roue de la barre d'objets</sub></td>
+    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Loupe de visée de l'arc"><br><sub>Loupe de visée de l'arc</sub></td>
+    <td align="center" width="50%"><img src="images/hud/health-mana-ring.png" alt="Anneau PV / mana"><br><sub>Anneau PV / mana</sub></td>
+  </tr>
+</table>
+
+### Commandes à l'écran et roue
+
+<table>
+  <tr>
+    <td align="center" colspan="2"><img src="images/hud/on-screen-help.png" alt="Aide à l'écran : les commandes de l'arme tenue"><br><sub>Aide à l'écran en bas à droite (épée à gauche, arc à droite), désactivable dans le panneau VR</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="40%"><img src="images/hud/belt-wheel.png" alt="Roue de sélection avec les images d'origine des objets"><br><sub>Roue de sélection avec les images d'origine des objets</sub></td>
+    <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Icônes des commandes"><br><sub>Icônes des commandes</sub></td>
   </tr>
 </table>
 
@@ -128,11 +139,15 @@
 
 ### Dernières nouveautés
 
-- DXVK pris en charge en option pour plus d'images par seconde
+- Encochage à l'arc avec l'animation du jeu : la main suit la flèche du carquois à la corde, tirs en rafale compris (la jauge de tension est retirée)
+- Aide à l'écran en bas à droite : les commandes de l'arme tenue, avec des icônes de manette (désactivable)
+- Roue de sélection sans à-coups, avec les images d'origine des objets lues dans votre installation du jeu
+- Inventaire plus lisible : fond sombre derrière ses panneaux (désactivable)
+- Icônes de grip sur les objets que l'on peut saisir ; silhouette du calibrage redessinée
+- DXVK inclus et installé automatiquement pour plus d'images par seconde
 - Bien plus d'images en extérieur : une recherche de commande répétée par le jeu est désormais mémorisée (de 42 à 55-58 paires d'images/s à un endroit testé)
 - Option « Eau simple » (sans reflets), activée par défaut, onglet Affichage
 - Maintenir X pour filmer un GIF animé de la vue du casque (dossier `clips` du mod)
-- La jauge de tension de l'arc suit le temps du jeu ; les tirs enchaînés avec Archerie 3 sont en doré
 - Corrections : arc qui pivote à tension maximale ou après la loupe
 - Mesure des performances en jeu (onglet Sorts, réglages avancés)
 - Loupe en touchant la gâchette gauche, arc bandé
@@ -181,7 +196,7 @@
 - **🕹️ Manettes de mouvement :** déplacement, visée et interaction avec les manettes Meta Quest et autres manettes OpenXR.
 - **⚔️ Corps à corps physique :** gardez le grip droit enfoncé et balancez pour frapper (la direction suit le geste, aucun faux positif sans le grip) ; grip + gâchette charge une attaque lourde ; une lame tenue en travers pare. Retour haptique à la charge et à la parade. Une attaque chargée joue l'animation complète du jeu (bras, mains et arme).
 - **🛡️ Bouclier et dagues :** le bouclier suit votre main gauche et se lève pour parer (les jauges de vie et de mana passent devant le poing) ; avec les deux dagues, chaque main frappe.
-- **🏹 Tir à l'arc :** la corde suit votre main, avec ses propres réglages de tension et de pose des mains, une jauge de tension effilée fixée à l'arc et un déclic haptique à pleine tension.
+- **🏹 Tir à l'arc :** la corde suit votre main, avec ses propres réglages de tension et de pose des mains, l'animation d'encochage du jeu, des vibrations de tension et un déclic haptique à pleine tension.
 - **🔥 Sorts :** les sorts partent de la main droite et vont là où vous la pointez ; la télékinésie saisit les objets avec le grip et la gâchette gauche les pose.
 - **⚖️ Poids et stabilité :** le tremblement des manettes est filtré et chaque type d'arme a sa propre inertie, réglable.
 - **🌀 Confort :** rotation fluide ou par crans, vignette, et balancement de la caméra en marchant coupé par défaut.
@@ -229,6 +244,7 @@
    - `info.json`
    - `bin\dark_messiah_vr.dll` (dans un sous-dossier `bin`)
    - `DarkMessiahVR.exe` *(lanceur en un clic, optionnel)*
+   - le dossier `dxvk` (depuis `deps\dxvk`)
 
 Arborescence attendue :
 
@@ -240,6 +256,9 @@ Dark Messiah Might and Magic Single Player\
     └── dark_messiah_vr\
         ├── info.json
         ├── DarkMessiahVR.exe    ← lanceur optionnel
+        ├── dxvk\
+        │   ├── d3d9.dll
+        │   └── LICENSE
         └── bin\
             └── dark_messiah_vr.dll
 ```
@@ -255,15 +274,14 @@ Le pack de textures HD **n'est pas** inclus dans ce projet et **n'est pas néces
 
 > Faites d'abord une sauvegarde de votre jeu (au moins du dossier `mm`). Le pack pèse plusieurs gigaoctets.
 
-### Optionnel : DXVK (plus d'images par seconde)
+### DXVK (inclus, plus d'images par seconde)
 
-[DXVK](https://github.com/doitsujin/dxvk) traduit les appels DirectX 9 du jeu en Vulkan. Il n'est **pas** inclus et **pas nécessaire**, mais il aide beaucoup, car le jeu est limité par le processeur : à un endroit testé en extérieur, on est passé de 59-62 à **72** paires d'images par seconde (RTX 4070, Ryzen 7 5800X3D ; le résultat dépend de la machine).
+[DXVK](https://github.com/doitsujin/dxvk) 3.2.1 (licence zlib) traduit les appels DirectX 9 du jeu en Vulkan. Il est livré avec le mod et il n'y a **rien à faire** : le mod le copie à côté de `mm.exe` au premier lancement, et il sert à partir du suivant. Le jeu est limité par le processeur, donc le gain est net : à un endroit testé en extérieur, on est passé de 59-62 à **72** paires d'images par seconde (RTX 4070, Ryzen 7 5800X3D ; le résultat dépend de la machine).
 
-1. Téléchargez la dernière archive (`dxvk-x.y.z.tar.gz`) sur la [page officielle des versions de DXVK](https://github.com/doitsujin/dxvk/releases) et extrayez-la. Testé avec la **3.2.1**.
-2. Copiez **`x32\d3d9.dll`** (32 bits, pas `x64`) à côté de `mm.exe`, dans le dossier du jeu.
-3. Lancez le jeu comme d'habitude. Quelques à-coups la première fois qu'un effet apparaît sont normaux.
-
-Le mod désactive pour ce jeu la couche Vulkan de la surcouche Steam, qui le faisait sinon planter à la première image avec DXVK. Pour revenir en arrière, supprimez `d3d9.dll` du dossier du jeu.
+- Si le jeu n'arrive pas à afficher d'image avec, le mod le désactive tout seul : relancez simplement.
+- Pour le désactiver vous-même, mettez `DXVK=0` dans la section `[Render]` de `dark_messiah_vr.ini` (effet au deuxième lancement).
+- Un autre `d3d9.dll` déjà présent dans le dossier du jeu (autre mod) n'est jamais écrasé.
+- Si vous désinstallez le mod, supprimez aussi `d3d9.dll` à côté de `mm.exe`.
 
 ### 5. Lancer le jeu en VR
 

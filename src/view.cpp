@@ -593,6 +593,9 @@ void View_SetHandRot(int armed, int hand, float roll, float pitch, float yaw) { 
 void View_ConfigureHand(bool on, float f, float l, float u, float pitchDeg) { g_handOn = on; g_handOff[0] = f; g_handOff[1] = l; g_handOff[2] = u; g_handPitch = pitchDeg; }
 
 // Pose monde d'une manette (origine + orientation Source), meme transformation que la camera. Sans decalage d'arme.
+// Encochage : animation d'origine du jeu (bras, arc et fleche), comme pour les attaques lourdes, pendant toute la sequence de
+// tension de l'arc ; les manettes reprennent quand la corde est prete.
+static bool g_nkActive = false; static DWORD g_nkSt = 0; static bool g_nockAnim = true;
 static bool HandPose(int h, float org[3], M3& M) {
   VrInput vi;
   if (!g_haveLast || !g_haveNeutral || !Xr_GetInput(&vi) || !vi.poseValid[h]) return false;
@@ -1156,11 +1159,35 @@ void View_StartThrow() { g_thActive = true; g_thStart = GetTickCount(); Log("Vie
 // sortie d'une arme ou d'un sort : le jeu joue son animation d'origine (meme fin que le lancer : main revenue au calme, 1,5 s au plus)
 // View_StartThrow sert de base ; l'arc est alors laisse lui aussi au jeu.
 void View_StartDraw() { g_thActive = true; g_thStart = GetTickCount(); Log("View: sortie d'arme/sort - animation d'origine du jeu"); }
+// Encochage a l'arc : le jeu amene la fleche du dos jusqu'a la corde avec sa main droite. Pendant cette phase (debut du tirage),
+// les bras et l'arc restent a l'animation d'origine ; ensuite les manettes reprennent (tension, visee).
+void View_SetNockAnim(bool on) { g_nockAnim = on; }
+static const void* g_bowEnt = nullptr;   // l'arc du joueur (pour lire son animation)
+static DWORD g_bowEntTick = 0;
+static void NockUpdate() {
+  // Des l'appui sur la gachette : le jeu amene la fleche du dos a l'arc (~1,1 s), puis le tend (sequence 1 ou 4), puis la corde
+  // est prete (sequence 2) et les manettes reprennent. L'appui est lu sur la gachette elle-meme (et non sur BowTriggerHeld, qui
+  // la garde 600 ms) : sinon les tirs en rafale ne sont pas vus. Relachee tot, le jeu finit quand meme le geste puis tire.
+  static bool wasHeld = false, drawn = false; static DWORD &st = g_nkSt;
+  const DWORD now = GetTickCount();
+  VrInput vin; if (!Xr_GetInput(&vin)) return;
+  const bool held = vin.trigger[1] > (wasHeld ? 0.3f : 0.5f), press = held && !wasHeld;
+  wasHeld = held;
+  if (!g_nockAnim || !g_bowEnt || now - g_bowEntTick > 1500) { g_nkActive = false; return; }
+  int seq = -1;
+  __try { seq = *(const int*)((const char*)g_bowEnt + 0x1878); } __except (EXCEPTION_EXECUTE_HANDLER) { g_nkActive = false; return; }
+  if (press && seq != 2) { g_nkActive = true; drawn = false; st = now; Log("View: encochage - animation d'origine du jeu depuis la gachette (sequence %d)", seq); }
+  if (!g_nkActive) return;
+  if (seq == 1 || seq == 4) { drawn = true; return; }
+  if ((drawn && (seq == 2 || now - st > 300)) || (!held && now - st >= 1800) || now - st >= 3000) {
+    g_nkActive = false; Log("View: encochage - fin de l'animation d'origine (%lu ms, sequence %d)", now - st, seq);
+  }
+}
 static bool HeavyNative() {
   unsigned seq; bool ch; unsigned long since;
   if (g_hfActive && !Input_HeavyState(&seq, &ch, &since)) { g_hfActive = false; g_hfEnd = GetTickCount(); }
   if (g_thActive && GetTickCount() - g_thStart > 1500) { g_thActive = false; g_hfEnd = GetTickCount(); }
-  return g_hfActive || g_thActive;
+  return g_hfActive || g_thActive || g_nkActive;
 }
 static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere du viewmodel
   if (g_thActive) {
@@ -1185,8 +1212,6 @@ static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere d
   }
 }
 
-static const void* g_bowEnt = nullptr;   // l'arc du joueur (pour lire son animation)
-static DWORD g_bowEntTick = 0;
 // Tension reelle de la corde, lue sur l'animation de l'arc du jeu. Sequences de Bow_Long relevees : 1 = tension (~0,99 s),
 // 2 = tendue ; 4 et 5 = les memes pour un tir enchaine avec Archerie 3 (~0,51 s) ; 3 = repos.
 bool View_BowDraw(float* frac, bool* fast) {
@@ -1205,7 +1230,13 @@ bool View_BowDraw(float* frac, bool* fast) {
 }
 static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow, bool isShield = false, int kind = 0) {
   if (!g_snapOk || !g_snapArms) return;
+  if (g_nkActive && ((isBow && ent == g_bowEnt) || isArrow)) { if (isBow) g_bowSeen = g_bowEntTick = GetTickCount(); return; }   // seul l'arc du joueur : d'autres arcs de la scene (sol, PNJ) faisaient clignoter l'animation
   if (HeavyNative() && (g_thActive || (!isBow && !isArrow))) return;
+  if (isArrow) {   // seule la fleche de l'arc tendu va dans la main : une fleche au sol sous les pieds (a moins de 40 unites des bras) y etait aussi placee
+    float fr = 0.f; bool fa = false; static DWORD lastDraw = 0; const DWORD nw = GetTickCount();
+    if (View_BowDraw(&fr, &fa) && fr > 0.f) lastDraw = nw;
+    if (nw - lastDraw > 600) return;
+  }
   void* hdr = g_getModelPtr(ent, nullptr);
   char* sh = hdr ? *(char**)hdr : nullptr;
   if (!sh) return;
@@ -1241,7 +1272,7 @@ static void WeaponFix(void* ent, float* out, int nMax, bool isArrow, bool isBow,
     if (bd > 30.f) return;
     g_shieldTick = nw;
   }
-  if (bestBone < 0 || bd > 40.f) return;   // 40 unites (~1 m) : sinon arme au sol / portee par un PNJ
+  if (bestBone < 0 || bd > 40.f) return;   // pendant l'encochage la fleche part du dos : bien plus loin que 40 unites des bras   // 40 unites (~1 m) : sinon arme au sol / portee par un PNJ
   // Une arme tenue colle a la main d'origine (3 a 4 unites). Une epee au sol regardee en baissant les yeux passe sous les 40
   // unites du bras (11 a 57 constates) et sautait devant le torse : il faut avoir ete pres de la main (ou l'avoir ete il y a
   // moins de 1,5 s, pour les animations et les rotations brusques). Le baton garde de la marge (origine loin de la poignee).
@@ -1676,6 +1707,17 @@ static bool PlayerWeaponModel(const char* model) {
   return !m || !e || m == e;
 }
 
+bool View_EntityModel(void* ent, char* out, int n) {
+  if (!g_getModelPtr || !ent || n < 65) return false;
+  __try {
+    void* hdr = g_getModelPtr(ent, nullptr);
+    const char* sh = hdr ? *(const char**)hdr : nullptr;
+    if (!sh) return false;
+    memcpy(out, sh + 12, 64); out[64] = 0;   // studiohdr_t::name
+    return out[0] != 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, int nMax, int mask, float t, void* a5) {
   bool r = g_origSetup(renderable, edx, out, nMax, mask, t, a5);
   void* ent = (char*)renderable - 4;
@@ -1742,7 +1784,13 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
     const int hb = g_arm[1].hand >= 0 ? g_arm[1].hand : g_arm[1].wr;
     if (hb >= 0 && hb < nb) {
       const V3f d = Vs(BonePos(data, hb), BonePos(data, 0));
-      HeavyUpdate({ G.m[0][0]*d.x + G.m[1][0]*d.y + G.m[2][0]*d.z, G.m[0][1]*d.x + G.m[1][1]*d.y + G.m[2][1]*d.z, G.m[0][2]*d.x + G.m[1][2]*d.y + G.m[2][2]*d.z });
+      const V3f pRight = { G.m[0][0]*d.x + G.m[1][0]*d.y + G.m[2][0]*d.z, G.m[0][1]*d.x + G.m[1][1]*d.y + G.m[2][1]*d.z, G.m[0][2]*d.x + G.m[1][2]*d.y + G.m[2][2]*d.z };
+      HeavyUpdate(pRight);
+      const int hl = g_arm[0].hand >= 0 ? g_arm[0].hand : g_arm[0].wr;
+      if (g_arm[0].sh >= 0 && hl >= 0 && hl < nb) {
+        const V3f dl = Vs(BonePos(data, hl), BonePos(data, 0));
+        NockUpdate();
+      }
     }
   }
   if (HeavyNative()) {

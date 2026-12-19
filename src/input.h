@@ -53,6 +53,6 @@ void* Input_WeaponEntity();
 // PV et mana du joueur local (valeurs courantes et maximums). false si indisponibles.
 bool Input_PlayerStats(float* hp, float* maxHp, float* mana, float* maxMana);
 // Contenu de la barre d'objets du bas (9 cases) : nom traduit et quantite. Retourne le nombre de cases occupees.
-struct BeltSlot { bool used, active; int count; wchar_t name[48]; };   // active : objet actuellement en main
+struct BeltSlot { bool used, active; int count; wchar_t name[48]; char model[96]; };   // active : objet actuellement en main
 int Input_ReadBelt(BeltSlot out[9]);
 }

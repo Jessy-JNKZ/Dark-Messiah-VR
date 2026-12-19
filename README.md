@@ -43,7 +43,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/sword-gauge.jpg" alt="Charge and parry gauge on the back of the right hand"><br><sub>Charge / parry gauge on the back of the right hand</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/bow-gauge.jpg" alt="Bow tension gauge attached to the bow"><br><sub>Tension gauge attached to the bow</sub></td>
+    <td align="center" width="50%"><img src="images/hud/on-screen-help.png" alt="On-screen help: the controls for the weapon in hand"><br><sub>On-screen help: the controls for the weapon in hand</sub></td>
   </tr>
 </table>
 
@@ -60,7 +60,7 @@
   </tr>
   <tr>
     <td align="center" width="50%"><img src="images/screenshots/bow-draw.jpg" alt="Drawing the bow with both hands"><br><sub>Drawing the bow with both hands</sub></td>
-    <td align="center" width="50%"><img src="images/screenshots/bow-hold.jpg" alt="Bow held in the left hand with its tension gauge"><br><sub>Bow held in the left hand with its tension gauge</sub></td>
+    <td align="center" width="50%"><img src="images/screenshots/bow-hold.jpg" alt="Bow held in the left hand"><br><sub>Bow held in the left hand</sub></td>
   </tr>
 </table>
 
@@ -91,9 +91,20 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="images/hud/bow-lens.png" alt="Bow aiming lens"><br><sub>Bow aiming lens</sub></td>
-    <td align="center" width="33%"><img src="images/hud/health-mana-ring.png" alt="Health / mana ring"><br><sub>Health / mana ring</sub></td>
-    <td align="center" width="33%"><img src="images/hud/belt-wheel.png" alt="Item belt wheel"><br><sub>Item belt wheel</sub></td>
+    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Bow aiming lens"><br><sub>Bow aiming lens</sub></td>
+    <td align="center" width="50%"><img src="images/hud/health-mana-ring.png" alt="Health / mana ring"><br><sub>Health / mana ring</sub></td>
+  </tr>
+</table>
+
+### On-screen controls and wheel
+
+<table>
+  <tr>
+    <td align="center" colspan="2"><img src="images/hud/on-screen-help.png" alt="On-screen help: the controls for the weapon in hand"><br><sub>On-screen help at the bottom right (sword on the left, bow on the right), can be turned off in the VR panel</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="40%"><img src="images/hud/belt-wheel.png" alt="Selection wheel with the original item images"><br><sub>Selection wheel with the original item images</sub></td>
+    <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Controller icons"><br><sub>Controller icons</sub></td>
   </tr>
 </table>
 
@@ -128,11 +139,15 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 ### Latest changes
 
-- DXVK supported as an optional install for a better frame rate
+- Bow nocking uses the game's own animation: the hand follows the arrow from the quiver to the string, chained shots included (the tension gauge is gone)
+- On-screen help at the bottom right: the controls for the weapon in hand, with controller icons (can be turned off)
+- Stutter-free selection wheel, with the original item images read from your own game installation
+- More readable inventory: dark backing behind its panels (can be turned off)
+- Grip icons on objects you can pick up; redrawn calibration silhouette
+- DXVK included and installed automatically for a better frame rate
 - Much better frame rate outdoors: the game's uncached console-variable lookup is now cached (42 to 55-58 frame pairs/s at one test spot)
 - "Simple water" option (no reflections), on by default, under Display
 - Hold X to record an animated GIF of the headset view (saved in the mod's `clips` folder)
-- Bow draw gauge now follows the game's timing; chained shots with Archery 3 show in gold
 - Fixes: bow turning at full draw or after using the lens
 - In-game performance measurement (Spells tab, advanced settings)
 - Aiming lens by touching the left trigger with the bow drawn
@@ -181,7 +196,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 - **🕹️ Motion controllers:** movement, aiming and interaction with Meta Quest and other OpenXR controllers.
 - **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry. A charged attack plays the game's own full animation (arms, hands and weapon).
 - **🛡️ Shield and daggers:** the shield follows your left hand and raising it parries (health and mana gauges move in front of your fist); with dual daggers, each hand strikes.
-- **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, a tapered tension gauge attached to the bow and a haptic click at full draw.
+- **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, the game's nocking animation, tension vibrations and a haptic click at full draw.
 - **🔥 Spells:** spells leave from your right hand and go where you point it; telekinesis picks objects with the grip and the left trigger puts them down.
 - **⚖️ Weight and steadiness:** controller jitter is filtered and each weapon type has its own adjustable inertia.
 - **🌀 Comfort:** smooth or snap turning, vignette, and camera head bobbing off by default.
@@ -229,6 +244,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
    - `info.json`
    - `bin\dark_messiah_vr.dll` (in a `bin` sub-folder)
    - `DarkMessiahVR.exe` *(optional one-click launcher)*
+   - the `dxvk` folder (from `deps\dxvk`)
 
 Expected layout:
 
@@ -240,6 +256,9 @@ Dark Messiah Might and Magic Single Player\
     └── dark_messiah_vr\
         ├── info.json
         ├── DarkMessiahVR.exe    ← optional launcher
+        ├── dxvk\
+        │   ├── d3d9.dll
+        │   └── LICENSE
         └── bin\
             └── dark_messiah_vr.dll
 ```
@@ -255,15 +274,14 @@ The HD texture pack is **not** included in this project and is **not required**.
 
 > Make a backup of your game (or at least the `mm` folder) first. The pack weighs several gigabytes.
 
-### Optional: DXVK (better frame rate)
+### DXVK (included, better frame rate)
 
-[DXVK](https://github.com/doitsujin/dxvk) translates the game's DirectX 9 calls to Vulkan. It is **not** included and **not required**, but it helps a lot because the game is limited by the processor: at one outdoor test spot it went from 59-62 to **72** frame pairs per second (RTX 4070, Ryzen 7 5800X3D; results will vary).
+[DXVK](https://github.com/doitsujin/dxvk) 3.2.1 (zlib license) translates the game's DirectX 9 calls to Vulkan. It comes with the mod and there is **nothing to do**: the mod copies it next to `mm.exe` on the first launch, and it is used from the next one. The game is limited by the processor, so it helps a lot: at one outdoor test spot it went from 59-62 to **72** frame pairs per second (RTX 4070, Ryzen 7 5800X3D; results will vary).
 
-1. Download the latest archive (`dxvk-x.y.z.tar.gz`) from the [official DXVK releases](https://github.com/doitsujin/dxvk/releases) and extract it. Tested with **3.2.1**.
-2. Copy **`x32\d3d9.dll`** (32-bit, not `x64`) next to `mm.exe`, in the game folder.
-3. Launch the game as usual. A few short stutters the first time an effect appears are normal.
-
-The mod turns off the Steam overlay's Vulkan layer for this game, which otherwise crashed it at the first frame with DXVK. To go back, delete `d3d9.dll` from the game folder.
+- If the game fails to show a picture with it, the mod turns it off by itself: just launch again.
+- To turn it off yourself, set `DXVK=0` under `[Render]` in `dark_messiah_vr.ini` (takes effect on the second launch).
+- Another `d3d9.dll` already in the game folder (another mod) is never overwritten.
+- When uninstalling the mod, also delete `d3d9.dll` next to `mm.exe`.
 
 ### 5. Launch the game in VR
 

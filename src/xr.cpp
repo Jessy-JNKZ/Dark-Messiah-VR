@@ -3,12 +3,15 @@
 #include "theme.h"
 #include "log.h"
 #include "logo.h"
+#include "icons.h"
+#include "itemicons.h"
 #include "ui.h"
 #include "input.h"
 #include "bridge.h"
 #include "view.h"
 #include "rec.h"
 #include <vector>
+#include <atomic>
 #include <cstring>
 #include <cstdio>
 #include <cmath>
@@ -928,7 +931,7 @@ static uint32_t AddVignette(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
   return n;
 }
 // ---- Compteur de FPS : petit texte fixe en haut a droite du champ de vision (images soumises au casque par seconde) ----
-static const UINT FP_W = 256, FP_H = 64;
+static const UINT FP_W = 512, FP_H = 64;
 static Sc g_scFps; static XrCompositionLayerQuad g_fpsQ; static bool g_fpsOn = false; static int g_fpsShown = -1;
 void Xr_SetShowFps(bool on) { g_fpsOn = on; }
 static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
@@ -936,7 +939,10 @@ static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHea
   static DWORD t0 = 0; static int cnt = 0, fps = 0; DWORD now = GetTickCount(); ++cnt;
   if (!t0) t0 = now; else if (now - t0 >= 500) { fps = (int)(cnt * 1000.f / (now - t0) + 0.5f); cnt = 0; t0 = now; }
   if (!g_scFps.h && !EnsureSc(g_scFps, FP_W, FP_H, "fps")) return n;
-  if (fps != g_fpsShown) {
+  UINT gw = 0, gh = 0; Bridge_GetSize(&gw, &gh);   // taille reellement rendue par le jeu (celle de ce lancement)
+  static UINT resShown = 0;
+  if (fps != g_fpsShown || gh != resShown) {
+    resShown = gh;
     HDC dc = CreateCompatibleDC(nullptr);
     BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = FP_W; bi.bmiHeader.biHeight = -(LONG)FP_H;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
@@ -945,7 +951,7 @@ static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHea
     HGDIOBJ ob = SelectObject(dc, bmp); memset(bits, 0, FP_W * FP_H * 4);
     HFONT f = theme::MakeFont(44, true); HGDIOBJ of = SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT); SetTextAlign(dc, TA_RIGHT | TA_TOP);
-    char s[32]; int len = sprintf_s(s, "%d FPS", fps);
+    char s[48]; int len = sprintf_s(s, "%d FPS  %ux%u", fps, gw, gh);
     SetTextColor(dc, RGB(255, 0, 0));
     for (int oy = -2; oy <= 2; oy += 2) for (int ox = -2; ox <= 2; ox += 2) if (ox || oy) TextOutA(dc, FP_W - 10 + ox, 8 + oy, s, len);
     SetTextColor(dc, RGB(0, 255, 0)); TextOutA(dc, FP_W - 10, 8, s, len);
@@ -963,7 +969,7 @@ static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHea
   XrCompositionLayerQuad& q = g_fpsQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
   q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
   q.subImage.swapchain = g_scFps.h; q.subImage.imageRect = { {0, 0}, {(int32_t)FP_W, (int32_t)FP_H} };
-  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.20f, 0.17f, -0.7f }; q.size = { 0.16f, 0.04f };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.12f, 0.17f, -0.7f }; q.size = { 0.32f, 0.04f };   // meme bord droit qu'avant, deux fois plus large
   layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
   return n;
 }
@@ -983,86 +989,78 @@ void Xr_SetBowGauge(float frac) { g_bgFrac = frac; }
 static bool g_bgFast = false;
 void Xr_SetBowGaugeFast(bool fast) { g_bgFast = fast; }
 void Xr_SetBowGaugePos(float xcm, float ycm, float lencm, float zcm, float rx, float ry, float rz) { g_bgPos[0] = xcm * 0.01f; g_bgPos[1] = ycm * 0.01f; g_bgPos[2] = lencm * 0.01f; g_bgZ = zcm * 0.01f; g_bgRot[0] = rx; g_bgRot[1] = ry; g_bgRot[2] = rz; }
-static uint32_t AddBowGauge(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
-  if (!g_bgOn || g_bgFrac < 0.f || !g_gripSp[0]) { g_bgShown = -1; return n; }
-  if (!g_scBg.h && !EnsureSc(g_scBg, BG_W, BG_H, "jauge arc")) return n;
-  const float fr = g_bgFrac > 1.f ? 1.f : g_bgFrac; const bool ready = g_bgFrac >= 1.f;
-  const float pulse = ready ? 0.5f + 0.5f * sinf(GetTickCount() * 0.010f) : 0.f;
-  const int key = (int)(fr * 128.f) + (ready ? 1000 + (int)(pulse * 12.f) : 0) + (g_bgFast ? 2000 : 0);   // la pulsation de l'etat pret : 13 niveaux
-  if (key != g_bgShown) {
-    // Fuseau effile (comme un limbe d'arc) : bordure argent tressee suivant le contour, interieur sombre grave de graduations, remplissage bleu mana de bas en haut
-    // avec un front lumineux, losanges argent aux deux pointes, aura douce autour (renforcee et pulsante quand la corde est pleinement tendue).
-    static UINT32 px[BG_W * BG_H];
-    const float cxm = BG_W * 0.5f, HW = 17.f, Y0 = 12.f, Y1 = BG_H - 12.f, BRD = 5.f, PI = 3.14159265f;
-    const float fillY = (Y1 - 6.f) - (Y1 - Y0 - 12.f) * fr;                 // ordonnee du front de remplissage (bas -> haut)
-    auto mixc = [](float* o, const BYTE* c, float t) { for (int i = 0; i < 3; ++i) o[i] += (c[i] - o[i]) * t; };
-    for (int y = 0; y < (int)BG_H; ++y) for (int x = 0; x < (int)BG_W; ++x) {
-      const float t = (Y1 - (y + 0.5f)) / (Y1 - Y0);                       // 0 bas -> 1 haut
-      const float dx = fabsf(x + 0.5f - cxm);
-      float hw = (t > 0.f && t < 1.f) ? HW * powf(sinf(PI * t), 0.55f) : 0.f;
-      const float e = hw - dx;                                              // distance au contour (>0 dedans)
-      float o[3] = { 0, 0, 0 }, a = 0.f;
-      // aura exterieure
-      const float aura = (ready ? 0.35f + 0.5f * pulse : 0.10f + 0.25f * fr) * (1.f - fminf(1.f, (-e) / 13.f)); const float ya = y < Y0 ? Y0 - y : (y > Y1 ? y - Y1 : 0.f);
-      if (e < 0.f) {
-        float k = aura * (1.f - fminf(1.f, ya / 13.f)); if (k > 0.f && t > -0.06f && t < 1.06f) { a = k * k; o[0] = g_bgFast ? 255.f : 110.f; o[1] = g_bgFast ? 175.f : 200.f; o[2] = g_bgFast ? 60.f : 255.f; }
-      } else {
-        a = fminf(e + 0.5f, 1.f);
-        if (e < BRD) {                                                       // bordure tressee : deux brins croises le long du contour
-          const float ph = y * 0.55f, s1 = 0.5f + 0.5f * sinf(ph + dx * 0.9f), s2 = 0.5f + 0.5f * sinf(ph + PI + dx * 0.9f);
-          o[0] = theme::CELL[0]; o[1] = theme::CELL[1]; o[2] = theme::CELL[2];
-          mixc(o, theme::SILVER_LO, fminf(s2 * 1.2f, 1.f)); mixc(o, theme::SILVER, fminf(s1 * 1.2f, 1.f));
-          if (e < 1.6f || e > BRD - 1.6f) mixc(o, theme::SILVER_HI, 0.8f);
-        } else {                                                             // interieur
-          const bool full = y >= fillY;
-          if (!full) { o[0] = 24; o[1] = 28; o[2] = 36; if (hw > 0.f) mixc(o, theme::MANA_DARK, 0.35f); }
-          else {
-            const float depth = (y - fillY) / fmaxf(1.f, (Y1 - fillY));      // 0 au front -> 1 au pied
-            static const BYTE GOLD[3] = { 225, 120, 20 };   // tir enchaine : dore au lieu de bleu
-            o[0] = g_bgFast ? 255.f : 120.f; o[1] = g_bgFast ? 200.f : 215.f; o[2] = g_bgFast ? 90.f : 255.f;
-            mixc(o, g_bgFast ? GOLD : theme::MANA, ready ? 0.f : fminf(1.f, 0.35f + depth * 0.65f));
-            const float front = expf(-(y - fillY) / 5.f); o[0] += (255 - o[0]) * front * 0.85f; o[1] += (255 - o[1]) * front * 0.85f; o[2] += (255 - o[2]) * front * 0.85f;
-            const float hl = fmaxf(0.f, 1.f - dx / 5.f) * 0.35f; o[0] += (255 - o[0]) * hl; o[1] += (255 - o[1]) * hl; o[2] += (255 - o[2]) * hl;   // reflet central
-            if (ready) { const float w = 0.25f + 0.35f * pulse; o[0] += (255 - o[0]) * w; o[1] += (255 - o[1]) * w; o[2] += (255 - o[2]) * w; }
-          }
-          for (int q4 = 1; q4 <= 3; ++q4) { const float ty = Y1 - 6.f - (Y1 - Y0 - 12.f) * q4 * 0.25f; if (fabsf(y + 0.5f - ty) < 1.1f) mixc(o, theme::SILVER_LO, 0.75f); }   // graduations : quarts
-        }
-      }
-      // losanges argent aux deux pointes (comme sur les anneaux de PV / mana)
-      for (int s = 0; s < 2; ++s) { const float cy = s ? Y0 - 3.f : Y1 + 3.f, d = fabsf(x + 0.5f - cxm) * 1.5f + fabsf(y + 0.5f - cy);
-        if (d < 9.f) { o[0] = theme::SILVER[0]; o[1] = theme::SILVER[1]; o[2] = theme::SILVER[2]; if (d > 7.f) mixc(o, theme::SILVER_LO, 0.9f); else if (d < 3.f) mixc(o, theme::SILVER_HI, 0.9f); a = fminf(9.f - d, 1.f) * 0.98f > a ? fminf(9.f - d, 1.f) * 0.98f : a; } }
-      px[y * BG_W + x] = a <= 0.f ? 0 : ((UINT32)(a * 255.f) << 24) | ((UINT32)(fminf(o[0], 255.f) * a) << 16) | ((UINT32)(fminf(o[1], 255.f) * a) << 8) | (UINT32)(fminf(o[2], 255.f) * a);
+// ---- Aide a l'ecran (bas a droite) : les commandes de ce qu'on tient, avec les icones des manettes ----
+static const UINT WH_W = 700, WH_H = 264, WH_ROW = 66;
+static Sc g_scHelp; static XrCompositionLayerQuad g_helpQ; static bool g_helpOn = true; static int g_helpKey = 0, g_helpDrawn = -1; static DWORD g_helpTick = 0;
+void Xr_SetWeaponHelpOn(bool on) { g_helpOn = on; }
+void Xr_SetWeaponHelp(int kind, bool gestures, bool heavy, bool parry) { g_helpKey = kind | (gestures ? 16 : 0) | (heavy ? 32 : 0) | (parry ? 64 : 0); g_helpTick = GetTickCount(); }
+
+static uint32_t AddWeaponHelp(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  const int kind = g_helpKey & 15;
+  if (!g_helpOn || g_pointing || kind == WH_NONE || GetTickCount() - g_helpTick > 300) return n;
+  if (!g_scHelp.h && !EnsureSc(g_scHelp, WH_W, WH_H, "aide commandes")) return n;
+  if (g_helpKey != g_helpDrawn) {
+    const bool gest = (g_helpKey & 16) != 0, heavy = (g_helpKey & 32) != 0, parry = (g_helpKey & 64) != 0;
+    struct Line { const wchar_t* icon[2]; const wchar_t* note; const wchar_t* act; };   // icones, precision, action
+    Line l[4]; int nl = 0;
+    auto add = [&](const wchar_t* a, const wchar_t* b, const wchar_t* note, const wchar_t* act) { if (nl < 4) l[nl++] = { { a, b }, note, act }; };
+    switch (kind) {
+      case WH_MELEE: case WH_SHIELD: case WH_DAGGER:
+        if (gest) {
+          if (kind == WH_DAGGER) add(L"grip_L", L"grip_R", L"+ geste", L"Attaque"); else add(L"grip_R", nullptr, L"+ geste", L"Attaque");
+          if (heavy) add(L"grip_R", L"trigger_R", L"", L"Attaque lourde");
+        } else add(L"trigger_R", nullptr, L"", L"Attaque");
+        if (gest && parry) add(nullptr, nullptr, kind == WH_SHIELD ? L"bouclier levé" : L"arme en travers", L"Parade");
+        else if (!gest) add(L"trigger_L", nullptr, L"", L"Parade");
+        break;
+      case WH_BOW:   add(L"trigger_R", nullptr, L"maintenir, relâcher", L"Tirer"); add(L"trigger_L", nullptr, L"arc tendu", L"Loupe"); break;
+      case WH_SPELL: add(L"trigger_R", nullptr, L"", L"Lancer le sort"); break;
+      case WH_TK:    add(L"grip_R", nullptr, L"maintenir", L"Saisir"); add(L"trigger_L", nullptr, L"", L"Poser"); break;
+      case WH_CARRY: add(L"trigger_R", nullptr, L"", L"Lancer"); add(L"grip_R", nullptr, L"", L"Poser"); break;
     }
-    if (!FillSc(ctx, g_scBg, px, BG_W)) return n;
-    g_bgShown = key;
-  }
-  XrCompositionLayerQuad& q = g_bgQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  q.space = g_gripSp[0]; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-  q.subImage.swapchain = g_scBg.h; q.subImage.imageRect = { {0, 0}, {(int32_t)BG_W, (int32_t)BG_H} };
-  {   // rotation R = Rz * Ry * Rx autour du bas de la barre (comme la jauge du poignet) ; le centre du quad suit
-    const float k = 3.14159265f / 360.f;
-    float qx[4] = { sinf(g_bgRot[0] * k), 0, 0, cosf(g_bgRot[0] * k) }, qy[4] = { 0, sinf(g_bgRot[1] * k), 0, cosf(g_bgRot[1] * k) },
-          qz[4] = { 0, 0, sinf(g_bgRot[2] * k), cosf(g_bgRot[2] * k) }, t1[4], r[4];
-    QMul(qy, qx, t1); QMul(qz, t1, r);
-    const float len = g_bgPos[2]; q.size = { len * (float)BG_W / (float)BG_H, len };
-    const float vx = 0.f, vy = len * 0.5f, vz = 0.f;   // demi-barre vers le haut, tournee par r
-    float cx = r[1] * vz - r[2] * vy, cy = r[2] * vx - r[0] * vz, cz = r[0] * vy - r[1] * vx;          // u x v
-    float dx = r[1] * cz - r[2] * cy, dy = r[2] * cx - r[0] * cz, dz = r[0] * cy - r[1] * cx;          // u x (u x v)
-    q.pose.orientation = { r[0], r[1], r[2], r[3] };
-    q.pose.position = { g_bgPos[0] + vx + 2.f * (r[3] * cx + dx), g_bgPos[1] + vy + 2.f * (r[3] * cy + dy), g_bgZ + vz + 2.f * (r[3] * cz + dz) };
-    const bool fresh = GetTickCount() - g_bfTick < 250; q.space = fresh ? g_space : g_gripSp[0];
-    if (fresh) {   // pose reelle de l arc dans le monde (reperee a l instant du rendu du jeu) * pose locale de la barre : la jauge reste collee a l arc, meme fige
-      float lq[4] = { g_bfQ[0], g_bfQ[1], g_bfQ[2], g_bfQ[3] }, o[4];
-      float px = q.pose.position.x, py = q.pose.position.y, pz = q.pose.position.z;
-      float cx2 = lq[1] * pz - lq[2] * py, cy2 = lq[2] * px - lq[0] * pz, cz2 = lq[0] * py - lq[1] * px;
-      float dx2 = lq[1] * cz2 - lq[2] * cy2, dy2 = lq[2] * cx2 - lq[0] * cz2, dz2 = lq[0] * cy2 - lq[1] * cx2;
-      q.pose.position = { g_bfP[0] + px + 2.f * (lq[3] * cx2 + dx2), g_bfP[1] + py + 2.f * (lq[3] * cy2 + dy2), g_bfP[2] + pz + 2.f * (lq[3] * cz2 + dz2) };
-      QMul(lq, r, o); q.pose.orientation = { o[0], o[1], o[2], o[3] };
+    HDC dc = CreateCompatibleDC(nullptr);
+    BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = WH_W; bi.bmiHeader.biHeight = -(LONG)WH_H;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr; HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp || !bits) { DeleteDC(dc); return n; }
+    HGDIOBJ ob = SelectObject(dc, bmp); memset(bits, 0, WH_W * WH_H * 4);
+    HFONT fa = theme::MakeFont(36, true), fn = theme::MakeFont(28, true); HGDIOBJ of = SelectObject(dc, fa);
+    SetBkMode(dc, TRANSPARENT);
+    auto text = [&](HFONT f, UINT align, int x, int y, const wchar_t* s) {   // contour (rouge = masque) puis lettres
+      const int len = (int)wcslen(s); SelectObject(dc, f); SetTextAlign(dc, align | TA_TOP);
+      SetTextColor(dc, RGB(255, 0, 0));
+      for (int oy = -2; oy <= 2; oy += 2) for (int ox = -2; ox <= 2; ox += 2) if (ox || oy) TextOutW(dc, x + ox, y + oy, s, len);
+      SetTextColor(dc, RGB(0, 255, 0)); TextOutW(dc, x, y, s, len);
+    };
+    const int KEYS_R = 350, ACT_X = 374, IC = 58;   // touches alignees a droite contre la colonne des actions ; lignes calees en bas
+    struct Put { const wchar_t* name; int x, y; }; Put put[8]; int np = 0;
+    for (int i = 0; i < nl; ++i) {
+      const int y = (int)WH_H - (nl - i) * (int)WH_ROW;
+      text(fa, TA_LEFT, ACT_X, y + 14, l[i].act);
+      int x = KEYS_R;
+      if (l[i].note[0]) { SIZE sz{}; SelectObject(dc, fn); GetTextExtentPoint32W(dc, l[i].note, (int)wcslen(l[i].note), &sz); text(fn, TA_RIGHT, x, y + 18, l[i].note); x -= sz.cx + 8; }
+      for (int k = 1; k >= 0; --k) if (l[i].icon[k]) { x -= IC; put[np++] = { l[i].icon[k], x, y + 4 }; x -= 4; }
     }
+    GdiFlush();
+    static UINT32 px[WH_W * WH_H]; const UINT32* m = (const UINT32*)bits;
+    for (UINT i = 0; i < WH_W * WH_H; ++i) {
+      float o = ((m[i] >> 16) & 255) / 255.f, lum = ((m[i] >> 8) & 255) / 255.f;
+      float a = o + (1.f - o) * lum, c = lum * 0.91f;   // argent clair, contour noir ; pre-multiplie
+      px[i] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(c * 255.f) << 16) | ((UINT32)(c * 255.f) << 8) | (UINT32)(c * 255.f);
+    }
+    SelectObject(dc, of); DeleteObject(fa); DeleteObject(fn); SelectObject(dc, ob); DeleteObject(bmp); DeleteDC(dc);
+    for (int i = 0; i < np; ++i) Icons_Blend(px, WH_W, WH_H, put[i].x, put[i].y, IC, put[i].name);
+    if (!FillSc(ctx, g_scHelp, px, WH_W)) return n;
+    g_helpDrawn = g_helpKey;
   }
+  XrCompositionLayerQuad& q = g_helpQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scHelp.h; q.subImage.imageRect = { {0, 0}, {(int32_t)WH_W, (int32_t)WH_H} };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.44f, -0.40f, -0.9f }; q.size = { 0.4375f, 0.165f };
   layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
   return n;
 }
+
 // ---- Epee : barre de charge (attaque lourde) et lueur de parade, posees le long de la lame (repere de la manette droite) ----
 static Sc g_scBl; static XrCompositionLayerQuad g_blQ[4]; static float g_bdP[3], g_bdQ[4], g_blThick = 0.03f, g_blWidth = 0.07f; static DWORD g_bdTick = 0;   // pose monde de l epee (repere : X largeur, Y vers la pointe, Z normale de la face)
 void Xr_SetBladeFrame(const float pos[3], const float quat[4], const float cpos[3], const float cquat[4]) {
@@ -1133,7 +1131,7 @@ static uint32_t AddBladeBar(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
   return n;
 }
 // ---- Libelle "Grip" au-dessus de la main droite quand le jeu designe un objet utilisable (remplace le cadre du HUD du jeu) ----
-static const UINT TL_W = 512, TL_H = 160;
+static const UINT TL_W = 512, TL_H = 192;
 static Sc g_scTgt; static XrCompositionLayerQuad g_tgtQ; static int g_tgtDrawn = -1, g_gripState = 0;
 void Xr_SetGripState(int s) { g_gripState = s < 0 || s > 4 ? 0 : s; }
 static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
@@ -1159,11 +1157,16 @@ static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLaye
     if (!bmp || !bits) { DeleteDC(dc); return n; }
     HGDIOBJ ob = SelectObject(dc, bmp);
     memset(bits, 0, TL_W * TL_H * 4);
+    // La touche a presser est montree par son icone (grip gauche, droit, ou les deux) ; le texte reste pour les autres cas
+    // et si les images manquent.
+    static UINT32 probe[4];
+    const bool icons = state <= 2 && Icons_Blend(probe, 2, 2, 0, 0, 112, L"grip_L") && Icons_Blend(probe, 2, 2, 0, 0, 112, L"grip_R");
+    const int d1 = icons && !named ? 0 : n1, d2 = icons ? 0 : n2;
     HFONT f = theme::MakeFont(52, true); HGDIOBJ of = SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT); SetTextAlign(dc, TA_CENTER | TA_TOP);
     SetTextColor(dc, RGB(255, 0, 0));   // contour (rouge = masque de contour)
-    for (int oy = -3; oy <= 3; oy += 3) for (int ox = -3; ox <= 3; ox += 3) if (ox || oy) { TextOutW(dc, TL_W / 2 + ox, y1 + oy, l1, n1); TextOutW(dc, TL_W / 2 + ox, y2 + oy, l2, n2); }
-    SetTextColor(dc, RGB(0, 255, 0)); TextOutW(dc, TL_W / 2, y1, l1, n1); TextOutW(dc, TL_W / 2, y2, l2, n2);
+    for (int oy = -3; oy <= 3; oy += 3) for (int ox = -3; ox <= 3; ox += 3) if (ox || oy) { TextOutW(dc, TL_W / 2 + ox, y1 + oy, l1, d1); TextOutW(dc, TL_W / 2 + ox, y2 + oy, l2, d2); }
+    SetTextColor(dc, RGB(0, 255, 0)); TextOutW(dc, TL_W / 2, y1, l1, d1); TextOutW(dc, TL_W / 2, y2, l2, d2);
     GdiFlush();
     static UINT32 px[TL_W * TL_H]; const UINT32* m = (const UINT32*)bits;
     for (UINT i = 0; i < TL_W * TL_H; ++i) {
@@ -1172,6 +1175,12 @@ static uint32_t AddTargetLabel(ID3D11DeviceContext* ctx, const XrCompositionLaye
       px[i] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(c * 255.f) << 16) | ((UINT32)(c * 255.f) << 8) | (UINT32)(c * 255.f);
     }
     SelectObject(dc, of); DeleteObject(f); SelectObject(dc, ob); DeleteObject(bmp); DeleteDC(dc);
+    if (icons) {
+      const int sz = 112, gap = 12, iy = named ? 76 : 40, two = state == 0;
+      const int x0 = (int)TL_W / 2 - (two ? sz + gap / 2 : sz / 2);
+      if (state != 2) Icons_Blend(px, TL_W, TL_H, x0, iy, sz, L"grip_L");
+      if (state != 1) Icons_Blend(px, TL_W, TL_H, two ? x0 + sz + gap : x0, iy, sz, L"grip_R");
+    }
     if (!FillSc(ctx, g_scTgt, px, TL_W)) return n;
     g_tgtDrawn = state; wcscpy_s(drawnName, name);
   }
@@ -1249,7 +1258,7 @@ void Xr_SetWheel(bool open, const BeltSlot* items) {
     V3 n = { head.x - g_wlC.x, 0.f, head.z - g_wlC.z };                 // face a la tete, plan vertical
     n = Norm(n);
     g_wlN = n; g_wlY = { 0.f, 1.f, 0.f }; g_wlX = Norm(Cross(g_wlY, g_wlN));
-    g_wheelSel = -1; g_wheelDirty = true;
+    g_wheelSel = -1; g_wheelDirty = true; g_wheelReady = false;
     Log("OpenXR: roue de selection ouverte");
   }
   if (!open && g_wheelOpen) Log("OpenXR: roue de selection fermee (case %d)", g_wheelSel + 1);
@@ -1279,50 +1288,102 @@ static void ApplyTextMask(UINT32* px, const UINT32* mask, UINT count, float lr, 
     px[i] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(rr * 255.f) << 16) | ((UINT32)(gg * 255.f) << 8) | (UINT32)(bb * 255.f);
   }
 }
+// Le dessin (512 x 512) se fait sur un fil a part, a partir d'une copie de l'etat : sur le fil du jeu il bloquait l'image a
+// chaque case survolee. g_drState : 0 libre, 1 dessin en cours, 2 image prete a envoyer au casque.
+static int g_drSel = -1; static BeltSlot g_drItems[9]; static UINT32 g_drIcon[9][BELT_ICON_W * BELT_ICON_H]; static bool g_drHas[9];
+static std::atomic<int> g_drState{0}; static HANDLE g_drGo = nullptr;
+static HDC g_drDc = nullptr; static void* g_drBits = nullptr; static UINT32* g_drPx = nullptr;
 static void DrawWheel(UINT32* px, HDC dc, UINT32* mask) {
   // style de l'inventaire : cases gris fumee, liseres argent, case visee taupe, objet actif cercle de cyan, bordure tressee
   const float C = WL_N * 0.5f, RB1 = C - 4.f, RB0 = RB1 - 20.f, RO = RB0 - 4.f, RI = C * 0.36f, d2r = 3.14159265f / 180.f;
   auto mix = [](float& r, float& g, float& b, const BYTE* c, float t) { r += (c[0] - r) * t; g += (c[1] - g) * t; b += (c[2] - b) * t; };
-  for (UINT y = 0; y < WL_N; ++y) for (UINT x = 0; x < WL_N; ++x) {
-    float dx = x + 0.5f - C, dy = y + 0.5f - C, r = sqrtf(dx * dx + dy * dy);
-    float ang = atan2f(dx, -dy) / d2r; if (ang < 0.f) ang += 360.f;
-    float rr, gg, bb, a;
-    if (r >= RB0 - 1.f) {   // bordure tressee : deux filets argent + deux brins sinusoidaux croises
-      float cov = fminf(RB1 + 1.f - r, 1.f); if (cov <= 0.f) { px[y * WL_N + x] = 0; continue; }
-      rr = theme::CELL[0]; gg = theme::CELL[1]; bb = theme::CELL[2]; a = 0.7f;
-      float mid = (RB0 + RB1) * 0.5f, amp = (RB1 - RB0) * 0.5f - 3.f;
-      float s1 = mid + amp * sinf(ang * d2r * 36.f), s2 = mid - amp * sinf(ang * d2r * 36.f);
-      float l1 = fmaxf(0.f, 1.6f - fabsf(r - s1)), l2 = fmaxf(0.f, 1.6f - fabsf(r - s2));
-      float rim = fmaxf(fmaxf(0.f, 1.8f - fabsf(r - RB0)), fmaxf(0.f, 1.8f - fabsf(r - RB1)));
-      mix(rr, gg, bb, theme::SILVER_LO, fminf(l2, 1.f)); mix(rr, gg, bb, theme::SILVER, fminf(l1, 1.f)); mix(rr, gg, bb, theme::SILVER_HI, fminf(rim, 1.f));
-      a = fmaxf(a, fminf(fmaxf(fmaxf(l1, l2), rim), 1.f)); a *= cov;
-    } else if (r < RI - 6.f) {   // disque central, cercle argent
-      float cov = fminf(RI - 6.f - r, 1.f); rr = theme::CELL[0]; gg = theme::CELL[1]; bb = theme::CELL[2]; a = 0.78f;
-      float e = RI - 6.f - r; if (e < 3.f) { mix(rr, gg, bb, theme::SILVER, (3.f - e) / 3.f); a = 0.95f; }
-      a *= cov;
-    } else {
-      float cov = fminf(fminf(RO - r + 0.5f, r - RI + 0.5f), 1.f);
-      if (cov <= 0.f) { px[y * WL_N + x] = 0; continue; }
-      int k = (int)((ang + 20.f) / 40.f) % 9;
-      float rel = fabsf(fmodf(ang + 20.f, 40.f) - 20.f);           // distance angulaire au centre du secteur
-      float sep = (20.f - rel) * d2r * r;                           // distance (px) au bord du secteur
-      cov *= fminf(fmaxf(sep - 2.f, 0.f), 1.f);                     // separations transparentes
-      bool sel = k == g_wheelSel, used = g_wlItems[k].used, act = used && g_wlItems[k].active;
-      const BYTE* f = sel ? theme::SELECT : (used ? theme::CELL_USED : theme::CELL);
-      rr = f[0]; gg = f[1]; bb = f[2]; a = sel ? 0.93f : (used ? 0.86f : 0.6f);
-      float edge = fminf(fminf(RO - r, r - RI), sep);
-      float rim = act ? 6.f : (sel ? 4.f : 2.5f);                    // liseré : plus epais (cyan) autour de l'objet actif
-      if (edge < rim) mix(rr, gg, bb, act ? theme::CYAN_HI : (sel ? theme::SILVER_HI : theme::SILVER), fminf((rim - edge) / 2.f, 1.f));
-      else if (edge < rim + 1.5f) { rr *= 0.5f; gg *= 0.5f; bb *= 0.5f; }   // filet sombre grave sous le liseré
-      a *= cov;
+  auto pack = [](float r, float g, float b, float a) {
+    return ((UINT32)(a * 255.f) << 24) | ((UINT32)(r * a) << 16) | ((UINT32)(g * a) << 8) | (UINT32)(b * a); };
+  // La geometrie (angles, distances) ne change jamais : calculee une seule fois. Refaite a chaque case survolee, elle bloquait
+  // le jeu. Ensuite on ne recolorie que les pixels des cases.
+  struct Cell { UINT32 i; float cov, edge; int k; };
+  static std::vector<Cell> cells; static std::vector<UINT32> base;
+  static std::vector<BYTE> zone, room;   // pour chaque pixel : case (1..9, 0 = hors case) et marge jusqu'au bord de la case
+  if (base.empty()) {
+    base.assign(WL_N * WL_N, 0u); zone.assign(WL_N * WL_N, 0); room.assign(WL_N * WL_N, 0);
+    for (UINT y = 0; y < WL_N; ++y) for (UINT x = 0; x < WL_N; ++x) {
+      float dx = x + 0.5f - C, dy = y + 0.5f - C, r = sqrtf(dx * dx + dy * dy);
+      float ang = atan2f(dx, -dy) / d2r; if (ang < 0.f) ang += 360.f;
+      float rr, gg, bb, a;
+      if (r >= RB0 - 1.f) {   // bordure tressee : deux filets argent + deux brins sinusoidaux croises
+        float cov = fminf(RB1 + 1.f - r, 1.f); if (cov <= 0.f) continue;
+        rr = theme::CELL[0]; gg = theme::CELL[1]; bb = theme::CELL[2]; a = 0.7f;
+        float mid = (RB0 + RB1) * 0.5f, amp = (RB1 - RB0) * 0.5f - 3.f;
+        float s1 = mid + amp * sinf(ang * d2r * 36.f), s2 = mid - amp * sinf(ang * d2r * 36.f);
+        float l1 = fmaxf(0.f, 1.6f - fabsf(r - s1)), l2 = fmaxf(0.f, 1.6f - fabsf(r - s2));
+        float rim = fmaxf(fmaxf(0.f, 1.8f - fabsf(r - RB0)), fmaxf(0.f, 1.8f - fabsf(r - RB1)));
+        mix(rr, gg, bb, theme::SILVER_LO, fminf(l2, 1.f)); mix(rr, gg, bb, theme::SILVER, fminf(l1, 1.f)); mix(rr, gg, bb, theme::SILVER_HI, fminf(rim, 1.f));
+        a = fmaxf(a, fminf(fmaxf(fmaxf(l1, l2), rim), 1.f)); a *= cov;
+      } else if (r < RI - 6.f) {   // disque central, cercle argent
+        float cov = fminf(RI - 6.f - r, 1.f); rr = theme::CELL[0]; gg = theme::CELL[1]; bb = theme::CELL[2]; a = 0.78f;
+        float e = RI - 6.f - r; if (e < 3.f) { mix(rr, gg, bb, theme::SILVER, (3.f - e) / 3.f); a = 0.95f; }
+        a *= cov;
+      } else {
+        float cov = fminf(fminf(RO - r + 0.5f, r - RI + 0.5f), 1.f);
+        if (cov <= 0.f) continue;
+        float rel = fabsf(fmodf(ang + 20.f, 40.f) - 20.f);           // distance angulaire au centre du secteur
+        float sep = (20.f - rel) * d2r * r;                           // distance (px) au bord du secteur
+        cov *= fminf(fmaxf(sep - 2.f, 0.f), 1.f);                     // separations transparentes
+        if (cov > 0.f) {
+          const float edge = fminf(fminf(RO - r, r - RI), sep); const int k = (int)((ang + 20.f) / 40.f) % 9;
+          cells.push_back({ y * WL_N + x, cov, edge, k });
+          zone[y * WL_N + x] = (BYTE)(k + 1); room[y * WL_N + x] = (BYTE)fminf(fmaxf(edge, 0.f), 255.f);
+        }
+        continue;
+      }
+      if (a > 0.f) base[y * WL_N + x] = pack(rr, gg, bb, a);
     }
-    if (a <= 0.f) { px[y * WL_N + x] = 0; continue; }
-    px[y * WL_N + x] = ((UINT32)(a * 255.f) << 24) | ((UINT32)(rr * a) << 16) | ((UINT32)(gg * a) << 8) | (UINT32)(bb * a);
+  }
+  memcpy(px, base.data(), WL_N * WL_N * 4);
+  for (const Cell& c : cells) {
+    const int k = c.k;
+    const bool sel = k == g_drSel, used = g_drItems[k].used, act = used && g_drItems[k].active;
+    const BYTE* f = sel ? theme::SELECT : (used ? theme::CELL_USED : theme::CELL);
+    float rr = f[0], gg = f[1], bb = f[2];
+    const float a = (sel ? 0.93f : (used ? 0.86f : 0.6f)) * c.cov;
+    const float rim = act ? 6.f : (sel ? 4.f : 2.5f);                // lisere : plus epais (cyan) autour de l'objet actif
+    if (c.edge < rim) mix(rr, gg, bb, act ? theme::CYAN_HI : (sel ? theme::SILVER_HI : theme::SILVER), fminf((rim - c.edge) / 2.f, 1.f));
+    else if (c.edge < rim + 1.5f) { rr *= 0.5f; gg *= 0.5f; bb *= 0.5f; }   // filet sombre grave sous le lisere
+    px[c.i] = pack(rr, gg, bb, a);
   }
   // icones des objets (decoupees dans la barre du HUD), eclaircies : la barre du jeu est souvent estompee
   static UINT32 icon[BELT_ICON_W * BELT_ICON_H];
-  auto blit = [&](int k, float cx, float cy, float scale) {
-    if (!Bridge_GetBeltIcon(k, icon)) return false;
+  // Une image ne sort jamais de sa case (le lisere reste visible) ni, au centre, du disque central.
+  auto inside = [&](int k, bool centre, int X, int Y) {
+    if (centre) { const float dx = X + 0.5f - C, dy = Y + 0.5f - C; return fminf(fmaxf(RI - 11.f - sqrtf(dx * dx + dy * dy), 0.f), 1.f); }
+    const int i = Y * WL_N + X;
+    return zone[i] != k + 1 ? 0.f : fminf(fmaxf((float)room[i] - 6.f, 0.f), 1.f);
+  };
+  auto blit = [&](int k, float cx, float cy, float scale, bool centre) {
+    const UINT32* art = nullptr; int aw = 0, ah = 0;
+    if (ItemIcon_Get(g_drItems[k].model, &art, &aw, &ah)) {   // image d'origine du jeu, avec sa transparence
+      const float s = scale * BELT_ICON_W * 0.95f / aw;
+      const int W = (int)(aw * s), H = (int)(ah * s), X0 = (int)(cx - W * 0.5f), Y0 = (int)(cy - H * 0.5f);
+      for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        const int X = X0 + x, Y = Y0 + y; if (X < 0 || Y < 0 || X >= (int)WL_N || Y >= (int)WL_N) continue;
+        const float fx = (x + 0.5f) / s - 0.5f, fy = (y + 0.5f) / s - 0.5f;   // bilineaire, pixels pre-multiplies
+        const int ix = (int)floorf(fx), iy = (int)floorf(fy); const float tx = fx - ix, ty = fy - iy;
+        float c[4] = {};
+        for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
+          int sx = ix + i, sy = iy + j; sx = sx < 0 ? 0 : (sx >= aw ? aw - 1 : sx); sy = sy < 0 ? 0 : (sy >= ah ? ah - 1 : sy);
+          const UINT32 v = art[sy * aw + sx]; const float wgt = (i ? tx : 1.f - tx) * (j ? ty : 1.f - ty);
+          for (int q = 0; q < 4; ++q) c[q] += ((v >> (8 * q)) & 255) * wgt;
+        }
+        const float m = inside(k, centre, X, Y); for (float& cc : c) cc *= m;
+        if (c[3] <= 0.5f) continue;
+        const UINT32 p = px[Y * WL_N + X]; const float keep = 1.f - c[3] / 255.f;
+        UINT32 o = 0; for (int q = 0; q < 4; ++q) o |= (UINT32)fminf(((p >> (8 * q)) & 255) * keep + c[q], 255.f) << (8 * q);
+        px[Y * WL_N + X] = o;
+      }
+      return true;
+    }
+    if (!g_drHas[k]) return false;   // objet sans image connue (sort...) : decoupe dans la barre du HUD
+    memcpy(icon, g_drIcon[k], sizeof icon);
     unsigned mx = 0;
     for (UINT32 v : icon) { unsigned m = v & 255; if (((v >> 8) & 255) > m) m = (v >> 8) & 255; if (((v >> 16) & 255) > m) m = (v >> 16) & 255; if (m > mx) mx = m; }
     float gain = mx > 8 ? fminf(235.f / mx, 5.f) : 1.f;
@@ -1339,6 +1400,7 @@ static void DrawWheel(UINT32* px, HDC dc, UINT32* mask) {
       }
       for (float& cc : c) cc = fminf(cc * gain, 255.f);
       float ia = fminf(fmaxf(fmaxf(c[0], c[1]), c[2]) / 255.f * 1.4f, 1.f);       // alpha deduit de la luminosite (fond noir)
+      const float m = inside(k, centre, X, Y); ia *= m; for (float& cc : c) cc *= m;
       if (ia <= 0.01f) continue;
       UINT32 p = px[Y * WL_N + X]; float a = (p >> 24) / 255.f;
       float b = (p & 255) * (1.f - ia) + c[0], g = ((p >> 8) & 255) * (1.f - ia) + c[1], r = ((p >> 16) & 255) * (1.f - ia) + c[2];
@@ -1347,11 +1409,11 @@ static void DrawWheel(UINT32* px, HDC dc, UINT32* mask) {
     }
     return true;
   };
-  for (int k = 0; k < 9; ++k) if (g_wlItems[k].used) {
+  for (int k = 0; k < 9; ++k) if (g_drItems[k].used) {
     float ang = k * 40.f * d2r, rc = (RO + RI) * 0.5f + 6.f;
-    blit(k, C + rc * sinf(ang), C - rc * cosf(ang), 1.35f);
+    blit(k, C + rc * sinf(ang), C - rc * cosf(ang), 1.25f, false);
   }
-  if (g_wheelSel >= 0 && g_wlItems[g_wheelSel].used) blit(g_wheelSel, C, C, 1.9f);
+  if (g_drSel >= 0 && g_drItems[g_drSel].used) blit(g_drSel, C, C, 1.7f, true);
   memset(mask, 0, WL_N * WL_N * 4);
   SetGraphicsMode(dc, GM_COMPATIBLE); SetBkMode(dc, TRANSPARENT); SetTextAlign(dc, TA_LEFT | TA_TOP);
   static HFONT fNum = theme::MakeFont(26, true);
@@ -1361,10 +1423,10 @@ static void DrawWheel(UINT32* px, HDC dc, UINT32* mask) {
       if (pass == 1 && (ox || oy)) continue;
       if (pass == 0 && !ox && !oy) continue;
       for (int k = 0; k < 9; ++k) {
-        if (!g_wlItems[k].used || g_wlItems[k].count <= 1) continue;   // quantite des objets empiles
+        if (!g_drItems[k].used || g_drItems[k].count <= 1) continue;   // quantite des objets empiles
         float ang = k * 40.f * d2r, rc = (RO + RI) * 0.5f + 6.f;
         int cx = (int)(C + rc * sinf(ang)) + ox, cy = (int)(C - rc * cosf(ang)) + oy;
-        wchar_t t[16]; swprintf_s(t, L"x%d", g_wlItems[k].count);
+        wchar_t t[16]; swprintf_s(t, L"x%d", g_drItems[k].count);
         SelectObject(dc, fNum); RECT rq{ cx + 16, cy + 18, cx + 76, cy + 48 }; DrawTextW(dc, t, -1, &rq, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
       }
     }
@@ -1372,27 +1434,37 @@ static void DrawWheel(UINT32* px, HDC dc, UINT32* mask) {
   GdiFlush();
   ApplyTextMask(px, mask, WL_N * WL_N, 0.93f, 0.935f, 0.945f);
 }
+static DWORD WINAPI WheelThread(void*) {
+  for (;;) { WaitForSingleObject(g_drGo, INFINITE); DrawWheel(g_drPx, g_drDc, (UINT32*)g_drBits); g_drState = 2; }
+}
 static uint32_t AddWheelLayer(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   if (!g_wheelOpen || g_pointing) return n;
   if (!g_scWheel.h && !EnsureSc(g_scWheel, WL_N, WL_N, "roue de selection")) return n;
   WheelUpdateSel();
-  static HDC dc = nullptr; static HBITMAP bmp = nullptr; static void* bits = nullptr; static UINT32* px = nullptr;
-  if (!dc) {
+  if (!g_drGo) {
     BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = WL_N; bi.bmiHeader.biHeight = -(LONG)WL_N;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
-    dc = CreateCompatibleDC(nullptr); bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); SelectObject(dc, bmp);
-    px = new UINT32[WL_N * WL_N];
+    g_drDc = CreateCompatibleDC(nullptr);
+    HBITMAP bmp = CreateDIBSection(g_drDc, &bi, DIB_RGB_COLORS, &g_drBits, nullptr, 0);
+    if (!bmp || !g_drBits) { DeleteDC(g_drDc); return n; }
+    SelectObject(g_drDc, bmp); g_drPx = new UINT32[WL_N * WL_N];
+    g_drGo = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (HANDLE t = CreateThread(nullptr, 0, WheelThread, nullptr, 0, nullptr)) CloseHandle(t);
   }
-  if (g_wheelDirty && bits && px) {
-    g_wheelDirty = false;
-    DrawWheel(px, dc, (UINT32*)bits);
+  if (g_drState == 2) {   // image prete : envoi au casque
     uint32_t idx = 0;
     if (XR_SUCCEEDED(AcquireImage(g_scWheel, &idx))) {
       XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION;
       bool ok = XR_SUCCEEDED(xrWaitSwapchainImage(g_scWheel.h, &wi));
-      if (ok) ctx->UpdateSubresource(g_scWheel.img[idx].texture, 0, nullptr, px, WL_N * 4, 0);
+      if (ok) ctx->UpdateSubresource(g_scWheel.img[idx].texture, 0, nullptr, g_drPx, WL_N * 4, 0);
       if (XR_SUCCEEDED(xrReleaseSwapchainImage(g_scWheel.h, nullptr)) && ok) g_wheelReady = true;
     }
+    g_drState = 0;
+  }
+  if (g_wheelDirty && g_drState == 0) {   // rien en cours : on lance le dessin de l'etat actuel
+    g_wheelDirty = false; g_drSel = g_wheelSel; memcpy(g_drItems, g_wlItems, sizeof g_drItems);
+    for (int k = 0; k < 9; ++k) g_drHas[k] = Bridge_GetBeltIcon(k, g_drIcon[k]);
+    g_drState = 1; SetEvent(g_drGo);
   }
   if (!g_wheelReady) return n;
   float q[4]; QuatFromBasis(g_wlX, g_wlY, g_wlN, q);
@@ -1616,7 +1688,6 @@ void Xr_FrameQuad(ID3D11DeviceContext* ctx, ID3D11Texture2D* src, UINT w, UINT h
     n = AddCalibLayer(ctx, layers, n);
     n = AddVignette(ctx, layers, n);
     n = AddFps(ctx, layers, n);
-    n = AddBowGauge(ctx, layers, n);
     n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "quad", g_frameNo);
@@ -1690,7 +1761,7 @@ bool Xr_FrameStereo(ID3D11DeviceContext* ctx, ID3D11Texture2D* const tex[2], con
     n = AddCalibLayer(ctx, layers, n);
     n = AddVignette(ctx, layers, n);
     n = AddFps(ctx, layers, n);
-    n = AddBowGauge(ctx, layers, n);
+    n = AddWeaponHelp(ctx, layers, n);
     n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "stereo", g_stereoNo);

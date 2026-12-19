@@ -229,9 +229,11 @@ static HRESULT WINAPI Hook_Reset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) 
   return hr;
 }
 
+static std::wstring DxvkFlag();
 static HRESULT WINAPI Hook_Present(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND w, const RGNDATA* r) {
   LONG n = InterlockedIncrement(&g_frames);
   if (n == 2) Trace_InstallCrashFilter();
+  if (n == 120) DeleteFileW(DxvkFlag().c_str());   // le jeu affiche des images : DXVK (s'il est la) fonctionne
   if (n == 1 || n % 600 == 0) {
     Log("Present #%ld (EndScene=%ld)", n, g_scenes);
     if (n == 1) {
@@ -402,6 +404,9 @@ static PFN_GCP g_origGCP = nullptr;
 namespace dmvr {
 bool Desk_CursorScale(HWND w, float* sx, float* sy, POINT* o) {
   *sx = *sy = 1.f; if (!g_fakeDesk || !w) return false;
+  // Menus seulement (curseur visible). En jeu, le moteur replace la souris au centre et lit l'ecart : l'etirer faisait
+  // descendre le regard en permanence jusqu'a 89 deg (armes hors champ, tirs et coups a cote).
+  { CURSORINFO ci{}; ci.cbSize = sizeof ci; if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) || !ci.hCursor) return false; }
   RECT rc; POINT org{ 0, 0 };
   if (!GetClientRect(w, &rc) || !ClientToScreen(w, &org)) return false;
   const int rw = g_origGSM ? g_origGSM(SM_CXSCREEN) : GetSystemMetrics(SM_CXSCREEN), rh = g_origGSM ? g_origGSM(SM_CYSCREEN) : GetSystemMetrics(SM_CYSCREEN);
@@ -698,6 +703,44 @@ static void LoadConfig() {
   Log("Config: UseD3D9Ex=%d ForceWindowed=%d (%ls)", (int)g_cfgEx, (int)g_cfgWindowed, ini.c_str());
 }
 
+// ---- DXVK livre avec le mod : installe a cote de mm.exe, retire tout seul si le jeu ne demarre pas avec ----
+// Un d3d9.dll qui n'est pas le notre (autre mod) n'est jamais touche. ini : [Render] DXVK=0 pour s'en passer.
+static std::wstring DxvkFlag() { return ModDir() + L"\\dxvk\\essai.flag"; }
+static bool SameFile(const std::wstring& a, const std::wstring& b) {
+  FILE *fa = nullptr, *fb = nullptr; bool same = false;
+  if (!_wfopen_s(&fa, a.c_str(), L"rb") && !_wfopen_s(&fb, b.c_str(), L"rb")) {
+    static char x[65536], y[65536]; same = true;
+    for (;;) { const size_t n = fread(x, 1, sizeof x, fa), m = fread(y, 1, sizeof y, fb); if (n != m || memcmp(x, y, n)) { same = false; break; } if (!n) break; }
+  }
+  if (fa) fclose(fa); if (fb) fclose(fb);
+  return same;
+}
+static void SetupDxvk(const wchar_t* exe, const std::wstring& ini) {
+  std::wstring root = exe; root.resize(root.find_last_of(L"\\/") + 1); root += L"d3d9.dll";
+  const std::wstring src = ModDir() + L"\\dxvk\\d3d9.dll";
+  if (GetFileAttributesW(src.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+  const bool present = GetFileAttributesW(root.c_str()) != INVALID_FILE_ATTRIBUTES, ours = present && SameFile(root, src);
+  bool want = GetPrivateProfileIntW(L"Render", L"DXVK", 1, ini.c_str()) != 0;
+  if (want && ours && GetFileAttributesW(DxvkFlag().c_str()) != INVALID_FILE_ATTRIBUTES) {
+    want = false; WritePrivateProfileStringW(L"Render", L"DXVK", L"0", ini.c_str());
+    Log("DXVK: le lancement precedent n'a pas affiche d'image -> DXVK desactive (ini [Render] DXVK=1 pour reessayer)");
+  }
+  if (!want) {
+    if (ours && MoveFileExW(root.c_str(), (root + L".off").c_str(), MOVEFILE_REPLACE_EXISTING)) Log("DXVK: retire (prend effet au prochain lancement)");
+    DeleteFileW(DxvkFlag().c_str()); return;
+  }
+  if (present && !ours) { Log("DXVK: un autre d3d9.dll est deja a cote de mm.exe, il n'est pas touche"); return; }
+  if (!present) {
+    wchar_t sys[MAX_PATH] = {}; GetSystemDirectoryW(sys, MAX_PATH);
+    if (GetFileAttributesW((std::wstring(sys) + L"\\vulkan-1.dll").c_str()) == INVALID_FILE_ATTRIBUTES) { Log("DXVK: Vulkan absent, non installe"); return; }
+    if (!CopyFileW(src.c_str(), root.c_str(), TRUE)) { Log("DXVK: copie impossible (%lu)", GetLastError()); return; }
+    Log("DXVK: installe a cote de mm.exe");
+  }
+  // temoin efface des que le jeu affiche des images ; seulement si ce lancement utilise bien DXVK
+  wchar_t loaded[MAX_PATH] = {}; const HMODULE m = GetModuleHandleW(L"d3d9.dll"); if (m) GetModuleFileNameW(m, loaded, MAX_PATH);
+  if (!m || !_wcsicmp(loaded, root.c_str())) { FILE* f = nullptr; if (!_wfopen_s(&f, DxvkFlag().c_str(), L"wb") && f) fclose(f); }
+}
+
 BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
   switch (reason) {
   case DLL_PROCESS_ATTACH: {
@@ -711,6 +754,7 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
     // DXVK (d3d9.dll a cote de mm.exe) : la couche Vulkan de la surcouche Steam faisait planter a la premiere image -> desactivee pour ce jeu.
     SetEnvironmentVariableW(L"DISABLE_VK_LAYER_VALVE_steam_overlay_1", L"1");
     LoadConfig();
+    SetupDxvk(exe, g_iniPath);
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK) { Log("MH_Initialize a echoue: %s", MH_StatusToString(s)); break; }
     if (GetPrivateProfileIntW(L"Render", L"AllowOversize", 1, g_iniPath.c_str()) != 0) InstallFakeDesktop();

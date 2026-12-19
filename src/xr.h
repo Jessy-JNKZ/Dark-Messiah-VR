@@ -30,6 +30,10 @@ void Xr_Haptic(int hand, float amplitude, int ms);
 // Intensite globale des vibrations (0 = coupees, 1 = normal, jusqu'a 2).
 void Xr_SetHapticGain(float g);
 void Xr_SetVignette(bool on, float strength, float closing);   // vignette de confort
+// Aide a l'ecran (bas a droite) : commandes de ce qu'on tient. A rappeler a chaque image, sinon elle disparait.
+enum { WH_NONE, WH_MELEE, WH_SHIELD, WH_DAGGER, WH_BOW, WH_SPELL, WH_TK, WH_CARRY };
+void Xr_SetWeaponHelp(int kind, bool gestures, bool heavy, bool parry);
+void Xr_SetWeaponHelpOn(bool on);
 void Xr_SetShowFps(bool on);                                   // compteur de FPS en haut a droite
 void Xr_SetBowGaugeOn(bool on);                                // jauge de charge de l arc (option)
 void Xr_SetBowGaugeFast(bool fast);                           // tir enchaine (Archerie 3) : jauge doree
