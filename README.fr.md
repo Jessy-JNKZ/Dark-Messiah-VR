@@ -106,6 +106,9 @@
     <td align="center" width="40%"><img src="images/hud/belt-wheel.png" alt="Roue de sélection avec les images d'origine des objets"><br><sub>Roue de sélection avec les images d'origine des objets</sub></td>
     <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Icônes des commandes"><br><sub>Icônes des commandes</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Cases de l'inventaire redessinées (rendu du mod sur une image relevée en jeu)"><br><sub>Cases de l'inventaire redessinées (rendu du mod sur une image relevée en jeu)</sub></td>
+  </tr>
 </table>
 
 ### Calibrage du corps
@@ -142,7 +145,7 @@
 - Encochage à l'arc avec l'animation du jeu : la main suit la flèche du carquois à la corde, tirs en rafale compris (la jauge de tension est retirée)
 - Aide à l'écran en bas à droite : les commandes de l'arme tenue, avec des icônes de manette (désactivable)
 - Roue de sélection sans à-coups, avec les images d'origine des objets lues dans votre installation du jeu
-- Inventaire plus lisible : fond sombre derrière ses panneaux (désactivable)
+- Inventaire plus lisible : cases redessinées avec les images d'origine des objets, sur fond sombre (désactivable)
 - Icônes de grip sur les objets que l'on peut saisir ; silhouette du calibrage redessinée
 - DXVK inclus et installé automatiquement pour plus d'images par seconde
 - Bien plus d'images en extérieur : une recherche de commande répétée par le jeu est désormais mémorisée (de 42 à 55-58 paires d'images/s à un endroit testé)

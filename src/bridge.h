@@ -30,6 +30,8 @@ void Bridge_SetBeltGrab(bool on);
 // Affiche (true) ou masque (false, defaut) les jauges PV/mana et la barre d'objets du jeu dans le HUD du casque (en jeu seulement).
 void Bridge_SetGameBars(bool show);
 void Bridge_SetInventoryBack(bool open);   // inventaire ouvert : fond sombre derriere ses panneaux
+struct InvCell;
+void Bridge_SetInventoryCells(const InvCell* cells);   // 48 cases de l'inventaire a redessiner
 void Bridge_SetInventoryBackOn(bool on);  // reglage du panneau
 // Indicateur d'attaque lourde dans le HUD : charge (0..1, < 0 = masque) puis, une fois prete, temps restant avant le depart
 // automatique (1..0).

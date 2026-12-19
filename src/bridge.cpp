@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include "hudback.h"
+#include "invgrid.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -389,6 +390,8 @@ bool Bridge_SplitScene() {
 static float g_hudBright = 0.8f, g_hudOpacity = 1.f; static bool g_hudLutDirty = true, g_hudFix = true;
 static BYTE g_hudLut[256][256], g_hudAlpha[256], g_alphaFix[256];
 static bool g_invOpen = false, g_invBackOn = true;
+static dmvr::InvCell g_invCells[dmvr::INV_CELLS];
+void Bridge_SetInventoryCells(const dmvr::InvCell* cells) { memcpy(g_invCells, cells, sizeof g_invCells); }
 void Bridge_SetInventoryBack(bool open) { g_invOpen = open; }
 void Bridge_SetInventoryBackOn(bool on) { g_invBackOn = on; }
 void Bridge_SetHudLook(float brightness, float opacity, bool fix) {
@@ -658,6 +661,7 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
       for (int v = 0; v < 256; ++v) tone[v] = (unsigned char)(LinToSrgb(fminf(SrgbToLin(v / 255.f) * g_hudBright, 1.f)) * 255.f + 0.5f); }
     HudBackCells(wall, cw, ch, inside);
     HudBackApply((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, inside, cw, tone);
+    dmvr::InvDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, g_invCells, tone);
   }
   DrawHeavy(g_hudTmp.data());
   g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0);

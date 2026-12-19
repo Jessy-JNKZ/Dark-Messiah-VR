@@ -106,6 +106,9 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
     <td align="center" width="40%"><img src="images/hud/belt-wheel.png" alt="Selection wheel with the original item images"><br><sub>Selection wheel with the original item images</sub></td>
     <td align="center" width="60%"><img src="images/hud/controller-icons.png" alt="Controller icons"><br><sub>Controller icons</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="images/hud/inventory-grid.png" alt="Redrawn inventory cells (mod rendering over a frame captured in game)"><br><sub>Redrawn inventory cells (mod rendering over a frame captured in game)</sub></td>
+  </tr>
 </table>
 
 ### Body calibration
@@ -142,7 +145,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 - Bow nocking uses the game's own animation: the hand follows the arrow from the quiver to the string, chained shots included (the tension gauge is gone)
 - On-screen help at the bottom right: the controls for the weapon in hand, with controller icons (can be turned off)
 - Stutter-free selection wheel, with the original item images read from your own game installation
-- More readable inventory: dark backing behind its panels (can be turned off)
+- More readable inventory: cells redrawn with the original item images on a dark backing (can be turned off)
 - Grip icons on objects you can pick up; redrawn calibration silhouette
 - DXVK included and installed automatically for a better frame rate
 - Much better frame rate outdoors: the game's uncached console-variable lookup is now cached (42 to 55-58 frame pairs/s at one test spot)

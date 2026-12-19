@@ -7,6 +7,7 @@
 #include "rec.h"
 #include "ui.h"
 #include "bridge.h"
+#include "invgrid.h"
 #include <windows.h>
 #include <psapi.h>
 #include <MinHook.h>
@@ -443,6 +444,26 @@ int Input_ReadBelt(BeltSlot out[9]) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { static bool e = false; if (!e) { e = true; Log("Input: lecture de la barre : exception"); } }
   return found;
 }
+// Contenu des cases pour le redessin de l'inventaire (numero de case du jeu : 0-38 sac, 39-47 barre).
+static void SendInventoryCells() {
+  static dmvr::InvCell cells[dmvr::INV_CELLS];
+  memset(cells, 0, sizeof cells);
+  if (g_entList) __try {
+    char* pl = LocalPlayer(); const unsigned h = pl ? *(unsigned*)(pl + 0x2C0C) : 0;
+    if (h && h != 0xFFFFFFFFu) {
+      void** vt = *reinterpret_cast<void***>(g_entList);
+      char* inv = (char*)((PFN_Ent)vt[4])(g_entList, nullptr, (int)h);
+      if (inv) for (int i = 0; i < 50; ++i) {
+        const unsigned ih = *(unsigned*)(inv + 0x1388 + i * 4); const int slot = *(int*)(inv + 0x1518 + i * 4);
+        if (!ih || ih == 0xFFFFFFFFu || slot < 0 || slot >= dmvr::INV_CELLS) continue;
+        char* it = (char*)((PFN_Ent)vt[4])(g_entList, nullptr, (int)ih); if (!it) continue;
+        cells[slot].used = true;
+        View_EntityModel(it, cells[slot].model, (int)sizeof cells[slot].model);
+      }
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { memset(cells, 0, sizeof cells); }
+  Bridge_SetInventoryCells(cells);
+}
 static int g_aimWinMs = 300;
 static int g_atkKey = 0; static DWORD g_atkUntil = 0; static bool g_dirKeys = true;   // direction du coup (touche injectee brievement)
 void Input_SetSwingDir(bool on) { g_dirKeys = on; }
@@ -808,6 +829,7 @@ void Input_Tick() {
     Xr_SetWristStats(false, 0, 0, 0, 0);
     Bridge_SetBeltGrab(false); Bridge_SetInventoryBack(world && gameUi != 1); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
     if (g_wheelOn) { g_wheelOn = false; Xr_SetWheel(false, nullptr); }
+    if (world && gameUi != 1) SendInventoryCells();
     static bool prevClkL = false, prevTrig = false;
     if (in.thumbClick[0] && !prevClkL) Ui_Toggle();             // clic stick gauche : afficher/masquer les reglages VR
     prevClkL = in.thumbClick[0];

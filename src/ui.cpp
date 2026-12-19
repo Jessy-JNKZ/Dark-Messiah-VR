@@ -177,7 +177,7 @@ static Row g_rows[N_ROWS] = {
   { "Eau simple, sans reflets (plus fluide)", true, 0, 1, 1, L"Render", L"FastWater", 1, "" },
   { "Arc : animation d'encochage du jeu", true, 0, 1, 1, L"Bow", L"NockAnim", 1, "" },
   { "Aide des commandes de l'arme (bas à droite)", true, 0, 1, 1, L"Hud", L"WeaponHelp", 1, "" },
-  { "Inventaire : fond sombre derrière les panneaux", true, 0, 1, 1, L"Hud", L"InventoryBack", 1, "" },
+  { "Inventaire : cases nettes et fond sombre", true, 0, 1, 1, L"Hud", L"InventoryBack", 1, "" },
 };
 // Reglages montres sans « Reglages avances » : ce qu'un joueur peut vouloir changer. Les reglages de placement des armes restent visibles.
 static bool Basic(int r) {

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -162,6 +163,7 @@ void Load() {
 void ItemIcon_SetRoot(const wchar_t* gameDir) { g_root = gameDir; }
 
 bool ItemIcon_Get(const char* model, const UINT32** px, int* w, int* h) {
+  static std::mutex m; std::lock_guard<std::mutex> lock(m);   // roue (fil de dessin) et inventaire (fil du rendu)
   if (!model || !model[0]) return false;
   static bool loaded = false; if (!loaded) { loaded = true; Load(); }
   std::string n = model;
