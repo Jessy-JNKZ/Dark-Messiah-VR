@@ -39,6 +39,7 @@ void Xr_SetBowGaugeOn(bool on);                                // jauge de charg
 void Xr_SetBowGaugeFast(bool fast);                           // tir enchaine (Archerie 3) : jauge doree
 void Xr_SetBowGauge(float frac);                               // progression 0..1+ ; < 0 = masquee
 void Xr_SetBladeOn(bool on);                                   // barre de charge / lueur de parade sur la lame
+void Xr_SetStealth(float v);      // jauge de furtivite au centre (0..1) ; < 0 = masquee
 void Xr_SetBladeBar(float frac);                               // charge de l attaque lourde (>= 1 : prete) ; < 0 = masquee
 void Xr_SetBladeParry(bool on);                                // lueur de parade
 

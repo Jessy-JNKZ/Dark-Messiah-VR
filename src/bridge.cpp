@@ -724,7 +724,7 @@ static void DrawLens(int eye, const StereoEye& se, const D3DLOCKED_RECT& bits) {
   if (cz3 > -0.5f) return;   // derriere
   const int W = (int)g_w, H = (int)g_h;
   const float cx = (0.5f + 0.5f * (cx3 / -cz3) / tanf(se.hh)) * W, cy = (0.5f - 0.5f * (cy3 / -cz3) / tanf(se.hv)) * H;
-  const float kPower = 2.5f;                                                 // grossissement
+  const float kPower = Input_LensPower();                                    // grossissement
   const float R = tanf(9.5f * 0.0174533f) / tanf(se.hh) * 0.5f * W;          // rayon du verre : 9,5 degres
   static std::vector<unsigned char> frame; static int S = 0; static float frameR = 0.f;   // monture, redessinee si la taille change
   if (fabsf(R - frameR) > 0.5f) { frameR = R; S = lens::Frame(R, frame); }

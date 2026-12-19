@@ -192,6 +192,7 @@ static float g_def[N_ROWS];   // valeurs livrees avec le mod (bouton « Defaut �
 static_assert(sizeof(g_rows) / sizeof(g_rows[0]) == N_ROWS, "table des reglages != enum");
 static std::wstring g_ini;
 static bool g_calReq = false, g_calDirty = true; static int g_calTrig = 0; static float g_calAspect = 0.5625f; static int g_calState = 0, g_calHint = 0, g_calPct = 0; static float g_calCm = 0.f, g_reach = 0.f, g_height = 0.f; static bool g_standing = true;
+static bool g_calPose = true;   // posture choisie pour le calibrage en cours (silhouette des pages suivantes) ; g_standing = celle enregistree
 static bool g_open = false, g_dirty = true, g_allowed = true, g_force = false;
 static const int kBtnW = 340, kBtnH = 84;
 
@@ -287,6 +288,7 @@ static const Ctl kCtl[] = {
   { nullptr, L"Arc" },
   { L"Tenir l'arc", L"Arc dans la main gauche ; la main droite va chercher la flèche." },
   { L"Visée", L"La ligne suit la flèche : l'arc tend dans l'axe des deux mains." },
+  { L"Loupe", L"Arc tendu, maintenir la gâchette gauche. Stick droit haut / bas : zoomer plus ou moins (saut et accroupissement bloqués)." },
   { nullptr, L"Interface" },
   { L"Jauges PV / mana", L"Sur le dos de la main gauche (anneau gauche = PV, droit = mana)." },
   { L"Menus de pause", L"Le rayon de la manette pointe ; la gâchette clique ; clic du stick gauche = ouvrir / fermer ces réglages." },
@@ -445,7 +447,9 @@ void Ui_SetCalib(int state, float progress, int hint, float cm, int trig) {
 }
 bool Ui_CalibWanted() { bool r = g_calReq; g_calReq = false; return r; }
 bool Ui_Calibrated() { return g_reach > 0.f; }
+void Ui_SetCalibPosture(bool standing) { g_calPose = standing; g_dirty = true; g_calDirty = true; }
 void Ui_SaveReach(float m, bool standing, float heightM) {
+  g_calPose = standing;
   g_reach = m; g_standing = standing; g_height = standing ? heightM : 0.f; wchar_t b[32]; swprintf_s(b, L"%.3f", m);
   WritePrivateProfileStringW(L"Calib", L"Reach", b, g_ini.c_str());
   WritePrivateProfileStringW(L"Calib", L"Standing", standing ? L"1" : L"0", g_ini.c_str());
@@ -939,7 +943,7 @@ bool Ui_RenderCalib(UINT32* px, float aspect) {
     if (g_calCurU >= 0.f) { float cx2, cy2; DesignXY(g_calCurU, g_calCurV, &cx2, &cy2); Disc(dc, (int)cx2, (int)cy2, 16, RGB(0, 0, 0), Ref(CYAN_HI), 4); Disc(dc, (int)cx2, (int)cy2, 5, Ref(CYAN_HI), Ref(CYAN_HI), 1); }   // curseur (la page recouvre le rayon du menu)
   } else if (g_calState == 3) {   // termine
     SelectObject(dc, fB); TxtW(dc, L"Calibrage terminé", RECT{ 0, 290, CAL_W, 380 }, DT_CENTER, cVal, 3);
-    Figure(dc, cx, 420, 480, !g_standing, true, Ref(CELL), Ref(CYAN_HI), Ref(CYAN));
+    Figure(dc, cx, 420, 480, !g_calPose, true, Ref(CELL), Ref(CYAN_HI), Ref(CYAN));
     wchar_t t[200]; SelectObject(dc, fN); SetTextColor(dc, cText);
     if (g_standing && g_height > 0.f) swprintf_s(t, L"Taille : %.0f cm      Portée des bras : %.0f cm", g_height * 100.f, g_calCm); else swprintf_s(t, L"Portée des bras : %.0f cm", g_calCm);
     RECT rr{ 150, 950, CAL_W - 150, 1030 }; DrawTextW(dc, t, -1, &rr, DT_CENTER | DT_NOPREFIX);
@@ -948,11 +952,11 @@ bool Ui_RenderCalib(UINT32* px, float aspect) {
     DrawTextW(dc, L"Bras en croix, pressez les deux gâchettes", -1, &tr, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
     const bool meas = g_calState == 2;
     const int H = 500, top = 420;
-    Figure(dc, cx, top, H, !g_standing, true, Ref(CELL), Ref(meas ? CYAN_HI : SILVER), Ref(meas ? CYAN : CELL));
+    Figure(dc, cx, top, H, !g_calPose, true, Ref(CELL), Ref(meas ? CYAN_HI : SILVER), Ref(meas ? CYAN : CELL));
     // gachettes sous les mains
     for (int sd = -1; sd <= 1; sd += 2) {
       const bool tl = (g_calTrig >> (sd < 0 ? 0 : 1)) & 1;
-      int hx = cx + sd * (int)(0.495f * H), hy = top + (int)((g_standing ? 0.2f : 0.32f) * H);
+      int hx = cx + sd * (int)(0.495f * H), hy = top + (int)((g_calPose ? 0.2f : 0.32f) * H);
       Disc(dc, hx, hy + 56, 20, Ref(tl ? CYAN_HI : CELL), Ref(SILVER), 3);
     }
     RECT hr{ 150, 950, CAL_W - 150, 1010 };

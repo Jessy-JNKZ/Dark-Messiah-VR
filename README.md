@@ -107,7 +107,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Bow aiming lens"><br><sub>Bow aiming lens</sub></td>
+    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Bow aiming lens: graduated scope reticle, zoom with the right stick"><br><sub>Bow aiming lens: graduated scope reticle, zoom with the right stick</sub></td>
     <td align="center" width="50%"><img src="images/hud/health-mana-ring.png" alt="Health / mana ring"><br><sub>Health / mana ring</sub></td>
   </tr>
 </table>
@@ -119,6 +119,8 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
     <td align="center" width="33%"><img src="images/hud/ring-parry.png" alt="Parry" width="240"><br><sub>Parry</sub></td>
   </tr>
 </table>
+
+<p align="center"><img src="images/hud/stealth-gauge.png" alt="Stealth gauge (exposed, half hidden, well hidden) — shown while crouching, not yet tested in the headset" width="540"><br><sub>Stealth gauge (exposed, half hidden, well hidden) — shown while crouching, not yet tested in the headset</sub></p>
 
 ### On-screen controls and wheel
 

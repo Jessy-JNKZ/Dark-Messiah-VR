@@ -1,5 +1,6 @@
 // OpenXR (XR_KHR_D3D11_enable) : quad (menus) et couche de projection stereo (monde).
 #include "xr.h"
+#include "stealthring.h"
 #include "theme.h"
 #include "log.h"
 #include "logo.h"
@@ -995,6 +996,24 @@ static Sc g_scHelp; static XrCompositionLayerQuad g_helpQ; static bool g_helpOn 
 void Xr_SetWeaponHelpOn(bool on) { g_helpOn = on; }
 void Xr_SetWeaponHelp(int kind, bool gestures, bool heavy, bool parry) { g_helpKey = kind | (gestures ? 16 : 0) | (heavy ? 32 : 0) | (parry ? 64 : 0); g_helpTick = GetTickCount(); }
 
+static Sc g_scSneak; static XrCompositionLayerQuad g_sneakQ; static float g_sneak = -1.f; static int g_sneakDrawn = -1;
+void Xr_SetStealth(float v) { g_sneak = v; }
+static uint32_t AddStealth(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  if (g_sneak < 0.f || g_pointing) return n;
+  if (!g_scSneak.h && !EnsureSc(g_scSneak, stealth::S, stealth::S, "jauge furtivite")) return n;
+  const int step = (int)(fminf(g_sneak, 1.f) * 48.f + 0.5f);
+  if (step != g_sneakDrawn) {
+    static UINT32 px[stealth::S * stealth::S]; stealth::Draw((unsigned*)px, step / 48.f);
+    if (!FillSc(ctx, g_scSneak, px, stealth::S)) return n;
+    g_sneakDrawn = step;
+  }
+  XrCompositionLayerQuad& q = g_sneakQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scSneak.h; q.subImage.imageRect = { {0, 0}, {stealth::S, stealth::S} };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.f, -0.12f, -1.0f }; q.size = { 0.07f, 0.07f };   // un peu sous le regard
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
+  return n;
+}
 static uint32_t AddWeaponHelp(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   const int kind = g_helpKey & 15;
   if (!g_helpOn || g_pointing || kind == WH_NONE || GetTickCount() - g_helpTick > 300) return n;
@@ -1013,7 +1032,7 @@ static uint32_t AddWeaponHelp(ID3D11DeviceContext* ctx, const XrCompositionLayer
         if (gest && parry) add(nullptr, nullptr, kind == WH_SHIELD ? L"bouclier levé" : L"arme en travers", L"Parade");
         else if (!gest) add(L"trigger_L", nullptr, L"", L"Parade");
         break;
-      case WH_BOW:   add(L"trigger_R", nullptr, L"maintenir, relâcher", L"Tirer"); add(L"trigger_L", nullptr, L"arc tendu", L"Loupe"); break;
+      case WH_BOW:   add(L"trigger_R", nullptr, L"maintenir, relâcher", L"Tirer"); add(L"trigger_L", nullptr, L"arc tendu", L"Loupe"); add(nullptr, nullptr, L"loupe : stick droit haut/bas", L"Zoom"); break;
       case WH_SPELL: add(L"trigger_R", nullptr, L"", L"Lancer le sort"); break;
       case WH_TK:    add(L"grip_R", nullptr, L"maintenir", L"Saisir"); add(L"trigger_L", nullptr, L"", L"Poser"); break;
       case WH_CARRY: add(L"trigger_R", nullptr, L"", L"Lancer"); add(L"grip_R", nullptr, L"", L"Poser"); break;
@@ -1762,6 +1781,7 @@ bool Xr_FrameStereo(ID3D11DeviceContext* ctx, ID3D11Texture2D* const tex[2], con
     n = AddVignette(ctx, layers, n);
     n = AddFps(ctx, layers, n);
     n = AddWeaponHelp(ctx, layers, n);
+    n = AddStealth(ctx, layers, n);
     n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "stereo", g_stereoNo);

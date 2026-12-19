@@ -399,6 +399,18 @@ bool Input_PlayerStats(float* hp, float* maxHp, float* mana, float* maxMana) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { static bool e = false; if (!e) { e = true; Log("Input: lecture des jauges : exception"); } return false; }
 }
 
+// Furtivite calculee par le jeu (m_fStealth du joueur, client.dll : table de reception a l'offset 0x24C0).
+static void StealthTick(bool world, bool crouched) {
+  float v = -1.f;
+  if (world && g_entList) {
+    __try { char* pl = LocalPlayer(); if (pl) v = *(const float*)(pl + 0x24C0); } __except (EXCEPTION_EXECUTE_HANDLER) { v = -1.f; }
+  }
+  if (!(v >= 0.f && v <= 100.f)) v = -1.f;
+  static float logged = -9.f; static DWORD t = 0; static bool seen = false;
+  if (v >= 0.f && fabsf(v - logged) > 0.05f && GetTickCount() - t > 500) { t = GetTickCount(); logged = v; Log("Input: furtivite %.2f (accroupi %d)", v, crouched ? 1 : 0); }
+  if (v > 0.01f) seen = true;   // sans la competence Camouflage la valeur reste nulle : pas de jauge
+  Xr_SetStealth(seen && crouched && v >= 0.f ? (v > 1.5f ? v / 100.f : v) : -1.f);
+}
 // ---- Barre d'objets (9 cases) : inventaire du joueur (DT_LocalPlayerExclusive.m_hInventory @0x2C0C, classe MM_InventoryServer) ----
 // m_hItems[50] @0x1388, m_itemCounts[50] @0x1450, m_itemSlots[50] @0x1518 ; la barre = cases 39 a 47. Nom de l'objet : m_szItemName @0xF78.
 typedef wchar_t*(__fastcall* PFN_Find)(void*, void*, const char*);
@@ -500,6 +512,8 @@ bool Input_BowTrigger() { return g_bowTrig; }
 static DWORD g_zoomTick = 0;       // derniere image ou le zoom a ete demande
 bool Input_Zoom() { return g_zoomTick && GetTickCount() - g_zoomTick < 150; }
 static bool g_lensLift = false;
+static float g_lensPower = 1.75f;   // grossissement (maximum 2,5 : l'ancien reglage fixe) de la loupe, regle au stick droit (garde jusqu'a la fermeture du jeu)
+float Input_LensPower() { return g_lensPower; }
 bool Input_LensLift() { return g_lensLift; }
    // arme a distance tenue (arbalete/arc) : visee a la main gauche
 static char g_wname[64] = "?";
@@ -596,6 +610,26 @@ static bool GameHasFocus() {
   HWND fg = GetForegroundWindow(); DWORD pid = 0;
   if (fg) GetWindowThreadProcessId(fg, &pid);
   return pid == GetCurrentProcessId();
+}
+// Un clic du pointeur ne doit jamais tomber sur une autre fenetre (barre des taches...) : le jeu perdrait le clavier/souris
+// et paraitrait fige dans le casque.
+static HWND g_gameWnd = nullptr;
+static bool ClickStaysInGame(int x, int y) {
+  HWND h = WindowFromPoint(POINT{ x, y }); DWORD pid = 0;
+  if (h) GetWindowThreadProcessId(h, &pid);
+  if (pid == GetCurrentProcessId()) return true;
+  static HWND last = nullptr;
+  if (h != last) { last = h; wchar_t c[64] = {}; if (h) GetClassNameW(h, c, 63); Log("Input: clic bloque en (%d,%d), hors du jeu (fenetre \"%ls\")", x, y, c); }
+  return false;
+}
+// Focus perdu malgre tout : une pression sur une gachette ramene le jeu au premier plan (sans Alt+Tab).
+static void RefocusGame() {
+  if (!g_gameWnd || !IsWindow(g_gameWnd)) return;
+  INPUT k{}; k.type = INPUT_KEYBOARD; k.ki.wVk = VK_MENU; SendInput(1, &k, sizeof k);   // sans cela Windows refuse le changement de premier plan
+  if (IsIconic(g_gameWnd)) ShowWindow(g_gameWnd, SW_RESTORE);
+  const BOOL ok = SetForegroundWindow(g_gameWnd);
+  k.ki.dwFlags = KEYEVENTF_KEYUP; SendInput(1, &k, sizeof k);
+  Log("Input: jeu ramene au premier plan (%s)", ok ? "ok" : "refuse");
 }
 static bool CursorShowing() {
   CURSORINFO ci{}; ci.cbSize = sizeof ci;
@@ -699,7 +733,7 @@ static bool CalibTick(const VrInput& in, bool menusOnly) {
     Ui_SetCalibCursor(cu, cv);
     bool t0 = in.trigger[0] > 0.6f, t1 = in.trigger[1] > 0.6f;
     if (!t0 && !t1) armed = true;   // il faut relacher les gachettes avant de choisir
-    if (armed && pick >= 0 && hnd >= 0 && (in.trigger[hnd] > 0.6f) && !prevT[hnd]) { g_calStanding = pick == 0; g_calS = 1; armed = false; Ui_SetCalibCursor(-1.f, -1.f); Log("Calibrage : posture %s", g_calStanding ? "debout" : "assis"); }
+    if (armed && pick >= 0 && hnd >= 0 && (in.trigger[hnd] > 0.6f) && !prevT[hnd]) { g_calStanding = pick == 0; Ui_SetCalibPosture(g_calStanding); g_calS = 1; armed = false; Ui_SetCalibCursor(-1.f, -1.f); Log("Calibrage : posture %s", g_calStanding ? "debout" : "assis"); }
     prevT[0] = t0; prevT[1] = t1;
     return true;
   }
@@ -771,7 +805,10 @@ void Input_Tick() {
   FitTick();
   if (!g_on) return;
   VrInput in;
-  if (!Xr_GetInput(&in) || !GameHasFocus()) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); g_gestHeld = false; return; }
+  const bool haveIn = Xr_GetInput(&in), focus = GameHasFocus();
+  if (focus) g_gameWnd = GetForegroundWindow();
+  { static bool pt = false; const bool t = haveIn && (in.trigger[0] > 0.6f || in.trigger[1] > 0.6f); if (t && !pt && !focus) RefocusGame(); pt = t; }
+  if (!haveIn || !focus) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Xr_SetStealth(-1.f); g_gestHeld = false; return; }
   if (!g_logged) { g_logged = true; Log("Input: manettes actives"); }
   TraceState(in, true);
   ClipButton(in);
@@ -827,6 +864,7 @@ void Input_Tick() {
     if (in.trigger[0] > 0.5f && in.trigger[1] < 0.3f) g_hand = 0; else if (in.trigger[1] > 0.5f) g_hand = 1;
     Xr_SetPointing(true, g_hand, !world || !g_everInGame);
     Xr_SetWristStats(false, 0, 0, 0, 0);
+    Xr_SetStealth(-1.f);
     Bridge_SetBeltGrab(false); Bridge_SetInventoryBack(world && gameUi != 1); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
     if (g_wheelOn) { g_wheelOn = false; Xr_SetWheel(false, nullptr); }
     if (world && gameUi != 1) SendInventoryCells();
@@ -847,6 +885,7 @@ void Input_Tick() {
       if (uiHit) { Mouse(0, false); return; }
     }
     if (Xr_MenuPointer(g_hand, &u, &v)) {
+      bool inGame = false;
       static bool once = false; if (!once) { once = true; Log("Input: pointeur actif main %d u=%.2f v=%.2f", g_hand, u, v); }
       HWND w = GetForegroundWindow(); RECT rc; POINT o{0, 0};
       if (w && GetClientRect(w, &rc) && ClientToScreen(w, &o)) {
@@ -854,11 +893,12 @@ void Input_Tick() {
         int tx = o.x + (int)(u * (rc.right - 1)), ty = o.y + (int)(v * (rc.bottom - 1));
         { float ks, kt; POINT oo; if (Desk_CursorScale(w, &ks, &kt, &oo)) { tx = o.x + (int)(u * (rc.right - 1) / ks); ty = o.y + (int)(v * (rc.bottom - 1) / kt); } }
         LockCursor(in.trigger[g_hand], (int)(rc.right * 0.035f) + 4, tx, ty);
+        inGame = ClickStaysInGame(tx, ty);
         MoveCursorTo(tx, ty);
         static int diag = 0;
         if (diag < 6 && ++diag) { POINT cp{}; GetCursorPos(&cp); Log("Input: diag curseur cible=(%d,%d) reel=(%d,%d) fenetre client=%ldx%ld origine=(%ld,%ld) hwnd=%p visible=%d", tx, ty, (int)cp.x, (int)cp.y, rc.right, rc.bottom, o.x, o.y, (void*)w, (int)CursorShowing()); }
       }
-      Mouse(0, in.trigger[g_hand] > 0.5f);
+      Mouse(0, in.trigger[g_hand] > 0.5f && inGame);
     } else Mouse(0, false);
     return;
   }
@@ -932,6 +972,7 @@ void Input_Tick() {
   { float hp, mhp, mn, mmn; bool ok = Input_PlayerStats(&hp, &mhp, &mn, &mmn);   // jauges sur le dos de la main gauche
     if (!ok) hp = mhp = mn = mmn = -1.f;                                        // valeurs inconnues : la plaque s'affiche avec "?"
     Xr_SetWristStats(world, hp, mhp, mn, mmn);
+    StealthTick(world, g_crouch);
     // Alertes : PV bas = battement de coeur (halo rouge pulse, PV restants rouge lumineux, double vibration dans les deux mains) ;
     // mana basse = halo bleu fixe et mana restant bleu lumineux. Le coeur bat plus vite quand les PV baissent.
     static double beatT0 = 0; static int beatStep = 0; static bool wasLow = false, wasLowMana = false;
@@ -1050,6 +1091,17 @@ void Input_Tick() {
   Key(SC_LSHIFT, g_run);
   // stick droit bas : s'accroupir (reste actif) ; stick droit haut : se relever s'il est accroupi, sinon saut
   bool up = in.stick[1][1] > 0.7f, down = in.stick[1][1] < -0.7f;
+  {   // loupe ouverte : le stick droit haut/bas regle le grossissement, saut et accroupissement sont bloques
+    const bool lensOn = g_bow && in.trigger[0] > 0.5f && in.trigger[1] > 0.5f;
+    static bool lensHold = false; static DWORD lensT = 0;
+    const DWORD now = GetTickCount(); const float dt = fminf((now - lensT) * 0.001f, 0.05f); lensT = now;
+    const float zx = in.stick[1][0], zy = in.stick[1][1];
+    if (lensOn) {
+      lensHold = true;
+      if (fabsf(zy) > 0.3f && fabsf(zy) > fabsf(zx)) g_lensPower = fminf(fmaxf(g_lensPower * expf(zy * dt * 0.8f), 1.2f), 2.5f);
+    } else if (fabsf(zy) < 0.3f) lensHold = false;   // le stick doit revenir au centre avant de refaire sauter
+    if (lensHold) up = down = false;
+  }
   if (down && !g_prevDown) g_crouch = true;
   if (up && !g_prevUp) { if (g_crouch) { g_crouch = false; g_noJump = true; } else g_noJump = false; }
   g_prevUp = up; g_prevDown = down;

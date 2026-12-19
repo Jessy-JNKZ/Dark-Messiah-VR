@@ -25,6 +25,7 @@ bool Input_GestureHeld();
 void Input_SetHeavyAnim(bool on);
 void Input_SetWeights(float sword, float dagger, float staff, float shield, bool clickLock);   // poids des armes (0..1), curseur fige au clic
 void Input_SetHeadBob(bool on);   // balancement de tete du jeu en marchant
+float Input_LensPower();            // grossissement de la loupe (1,2 a 2,5)
 bool Input_Zoom();                 // arc en main, gachette gauche tenue
 bool Input_LensLift();             // visee relevee (loupe ouverte, et jusqu'au depart de la fleche)
 const char* Input_WeaponName();   // classe de l'arme active, "(aucune)" mains vides, "?" pas encore lue

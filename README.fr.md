@@ -107,7 +107,7 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Loupe de visée de l'arc"><br><sub>Loupe de visée de l'arc</sub></td>
+    <td align="center" width="50%"><img src="images/hud/bow-lens.png" alt="Loupe de visée de l'arc : réticule gradué, zoom au stick droit"><br><sub>Loupe de visée de l'arc : réticule gradué, zoom au stick droit</sub></td>
     <td align="center" width="50%"><img src="images/hud/health-mana-ring.png" alt="Anneau PV / mana"><br><sub>Anneau PV / mana</sub></td>
   </tr>
 </table>
@@ -119,6 +119,8 @@
     <td align="center" width="33%"><img src="images/hud/ring-parry.png" alt="Parade" width="240"><br><sub>Parade</sub></td>
   </tr>
 </table>
+
+<p align="center"><img src="images/hud/stealth-gauge.png" alt="Jauge de furtivité (à découvert, à moitié caché, bien caché) — affichée accroupi, pas encore testée au casque" width="540"><br><sub>Jauge de furtivité (à découvert, à moitié caché, bien caché) — affichée accroupi, pas encore testée au casque</sub></p>
 
 ### Commandes à l'écran et roue
 

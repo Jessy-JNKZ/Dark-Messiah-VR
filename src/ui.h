@@ -28,6 +28,7 @@ bool Ui_Dragging();
 // Calibrage des bras. state : 0 aucun, 1 attente des gestes, 2 mesure, 3 termine ; progress 0..1 ; hint : 0 ok, 1 gachettes, 2 bras ; cm : portee affichee.
 void Ui_SetCalib(int state, float progress, int hint, float cm, int trig = 0);   // state 5 : chargement ; trig : bit0 gachette gauche, bit1 droite pressees
 int  Ui_CalibPick(float u, float v);     // case visee dans la page de posture : 0 debout, 1 assis, -1 aucune
+void Ui_SetCalibPosture(bool standing);   // posture choisie sur la page : silhouette des pages suivantes
 void Ui_SetCalibCursor(float u, float v);   // curseur de la manette sur la page (u < 0 : aucun)
 bool Ui_CalibActive();                 // la page de calibrage est affichee
 bool Ui_RenderCalib(UINT32* px, float aspect);       // dessine la page (CAL_W x CAL_H, opaque) ; vrai si le contenu a change

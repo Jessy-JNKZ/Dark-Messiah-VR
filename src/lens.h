@@ -38,12 +38,15 @@ inline int Frame(float glass, std::vector<unsigned char>& px) {
       over(theme::SILVER, sat(h - 1.8f - d + 1.f));
       over(theme::SILVER_HI, sat(h * 0.4f - d + 1.f));
     }
-    {   // reticule : quatre traits fins cerclés de noir, losange cyan au centre
-      const float ax = fabsf(dx), ay = fabsf(dy), in = glass * 0.10f, out = glass * 0.34f;
-      const float seg = fminf(fmaxf(ax - 0.8f, fmaxf(in - ay, ay - out)) , fmaxf(ay - 0.8f, fmaxf(in - ax, ax - out)));
-      const float seg2 = fminf(fmaxf(ax, fmaxf(in - ay, ay - out)), fmaxf(ay, fmaxf(in - ax, ax - out)));
-      over(BLACK, 0.7f * sat(2.6f - seg2));
-      over(theme::SILVER_HI, sat(0.6f - seg));
+    {   // reticule de lunette : trait vertical gradue, deux traits horizontaux, losange cyan au centre
+      const float ax = fabsf(dx), ay = fabsf(dy), in = glass * 0.10f, out = glass * 0.34f, top = glass * 0.80f, step = glass * 0.10f;
+      // distance a un rectangle aligne sur les axes (demi-epaisseur nulle : un trait)
+      auto box = [](float u, float u0, float u1, float v, float half) { return fmaxf(fmaxf(u0 - u, u - u1), v - half); };
+      float line = fminf(box(ay, in, top, ax, 0.f), box(ax, in, out, ay, 0.f));
+      const int k = (int)floorf(ay / step + 0.5f);   // graduation la plus proche : une longue sur deux
+      if (k >= 1 && k * step <= top + 0.5f) line = fminf(line, box(ax, 0.f, glass * ((k & 1) ? 0.045f : 0.095f), fabsf(ay - k * step), 0.f));
+      over(BLACK, 0.7f * sat(2.4f - line));
+      over(theme::SILVER_HI, sat(1.1f - line));
       const float d = ax + ay;
       over(BLACK, 0.8f * sat(6.f - d));
       over(theme::CYAN_HI, sat(4.f - d));

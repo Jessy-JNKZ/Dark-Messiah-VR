@@ -1016,17 +1016,12 @@ static bool IdentifyFingers(const float* orig, const ArmDef& A, int hnd) {
   for (int f = 0; f < 4; ++f) if (!(dist[f] > 0.5f && dist[f] < 50.f)) return false;   // os pas encore calcules (zeros) : on reessaie a l'image suivante
   for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 4; ++j) if (dist[ord[j]] < dist[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
   for (int i = 0; i < 4; ++i) A.ord[i] = ord[i];
-  // sens de flexion : la pose du jeu (arme tenue) a les doigts replies vers la paume
-  auto P = [&](int f, int k) { const float* m = orig + A.fing[f][k]*12; return V3f{ m[3], m[7], m[11] }; };
-  V3f l = Vn(Vs(P(ord[3], 0), P(ord[0], 0))); float S = 0.f;
-  for (int f = 0; f < 4; ++f) for (int k = 0; k < 2; ++k) {
-    V3f d1 = Vn(Vs(P(f, k + 1), P(f, k))), d2 = Vn(Vs(P(f, k + 2), P(f, k + 1)));
-    S += Vd(Vc(d1, d2), l);
-  }
-  A.bendSign = S >= 0.f ? 1.f : -1.f; A.ordOk = true;
+  // Sens de flexion fixe : les deux mains sont en miroir, le produit (travers de la paume x doigt) change donc de signe de l'une
+  // a l'autre. Le deduire de la pose du moment retournait parfois les doigts de la main droite.
+  A.bendSign = hnd ? -1.f : 1.f; A.ordOk = true;
   static const char* nm[4] = { "A", "B", "C", "D" };
-  Log("View: doigts %s identifies : index=%s majeur=%s annulaire=%s auriculaire=%s (distances au pouce %.2f %.2f %.2f %.2f), flexion %+.0f (somme %.2f)",
-      hnd ? "droite" : "gauche", nm[ord[0]], nm[ord[1]], nm[ord[2]], nm[ord[3]], dist[ord[0]], dist[ord[1]], dist[ord[2]], dist[ord[3]], A.bendSign, S);
+  Log("View: doigts %s identifies : index=%s majeur=%s annulaire=%s auriculaire=%s (distances au pouce %.2f %.2f %.2f %.2f), flexion %+.0f",
+      hnd ? "droite" : "gauche", nm[ord[0]], nm[ord[1]], nm[ord[2]], nm[ord[3]], dist[ord[0]], dist[ord[1]], dist[ord[2]], dist[ord[3]], A.bendSign);
   return true;
 }
 // pose : fermeture voulue (0..1) de index, majeur, annulaire, auriculaire, pouce (prise de la corde) ; nullptr = grip / gachette
@@ -2172,8 +2167,8 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
     }
   }
   if (did && nb <= 128) {   // DIAG epaules en avant : orientation du buste et des clavicules (repere du lacet du corps), ecart a la pose de repos ; ecrit seulement quand ca change
-    static float last[6][3]; static DWORD lt[6]; static int nl = 0; DWORD nwT = GetTickCount();
-    if (nl < 400 && nwT - lt[idx] > 500) {
+    static float last[6][3], lastP[6][3]; static DWORD lt[6]; DWORD nwT = GetTickCount();
+    if (nwT - lt[idx] > 2000) {   // sans plafond : le defaut apparait apres des combats, donc tard dans la session
       const int bi = *(int*)(sh + 0xA0); const char* want[3] = { "SK_Spine_4", "SK_L_Collarbone", "SK_R_Collarbone" }; float dev[3] = { 0, 0, 0 };
       M3 Y = AngleMatrix(0.f, g_lastBase[4], 0.f);
       for (int q = 0; q < 3; ++q) for (int i = 0; i < nb; ++i) {
@@ -2182,9 +2177,14 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
         for (int c = 0; c < 3; ++c) for (int r = 0; r < 3; ++r) tr += (Y.m[0][r]*m[0*4+c] + Y.m[1][r]*m[1*4+c] + Y.m[2][r]*m[2*4+c]) * p2b[c*4 + r];
         dev[q] = acosf(fminf(fmaxf((tr - 1.f) * 0.5f, -1.f), 1.f)) * 57.2958f; break;
       }
-      if (fabsf(dev[0]-last[idx][0]) > 8.f || fabsf(dev[1]-last[idx][1]) > 8.f || fabsf(dev[2]-last[idx][2]) > 8.f) {
-        lt[idx] = nwT; ++nl; memcpy(last[idx], dev, sizeof dev);
-        Log("BUSTE modele%d%s : colonne %.0f deg, clavicule G %.0f, D %.0f (torsion %.0f)", idx, g_models[idx].first ? "(first)" : "", dev[0], dev[1], dev[2], g_torsoTurn * 57.2958f);
+      float pos[3] = { 0, 0, 0 };   // poitrine dans le repere de la camera : un buste avance ou monte fait voir les manches
+      for (int i = 0; i < nb; ++i) { const char* b = sh + bi + i * 216; if (_stricmp(b + *(int*)b, "SK_Spine_4")) continue;
+        const float* m = data + i * 12; const float P[3] = { m[3] - g_lastBase[0], m[7] - g_lastBase[1], m[11] - g_lastBase[2] };
+        for (int r = 0; r < 3; ++r) pos[r] = G.m[0][r]*P[0] + G.m[1][r]*P[1] + G.m[2][r]*P[2]; break; }
+      if (fabsf(dev[0]-last[idx][0]) > 8.f || fabsf(dev[1]-last[idx][1]) > 8.f || fabsf(dev[2]-last[idx][2]) > 8.f
+          || fabsf(pos[0]-lastP[idx][0]) > 3.f || fabsf(pos[1]-lastP[idx][1]) > 3.f || fabsf(pos[2]-lastP[idx][2]) > 3.f) {
+        lt[idx] = nwT; memcpy(last[idx], dev, sizeof dev); memcpy(lastP[idx], pos, sizeof pos);
+        Log("BUSTE modele%d%s : colonne %.0f deg, clavicule G %.0f, D %.0f (torsion %.0f) | poitrine %.1f %.1f %.1f | %s", idx, g_models[idx].first ? "(first)" : "", dev[0], dev[1], dev[2], g_torsoTurn * 57.2958f, pos[0], pos[1], pos[2], Input_WeaponEntity() ? "arme" : "mains nues");
       }
     }
   }
