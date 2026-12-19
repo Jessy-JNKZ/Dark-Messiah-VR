@@ -122,6 +122,8 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 <p align="center"><img src="images/hud/stealth-gauge.png" alt="Stealth gauge (exposed, half hidden, well hidden) — shown while crouching, not yet tested in the headset" width="540"><br><sub>Stealth gauge (exposed, half hidden, well hidden) — shown while crouching, not yet tested in the headset</sub></p>
 
+<p align="center"><img src="images/hud/stamina-adrenaline.png" alt="Stamina and adrenaline bars (&quot;Coup prêt&quot; = adrenaline full) — shown only when useful, not yet tested in the headset" width="360"><br><sub>Stamina and adrenaline bars ("Coup prêt" = adrenaline full) — shown only when useful, not yet tested in the headset</sub></p>
+
 ### On-screen controls and wheel
 
 <table>

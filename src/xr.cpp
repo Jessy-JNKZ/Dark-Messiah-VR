@@ -1,6 +1,7 @@
 // OpenXR (XR_KHR_D3D11_enable) : quad (menus) et couche de projection stereo (monde).
 #include "xr.h"
 #include "stealthring.h"
+#include "vitals.h"
 #include "theme.h"
 #include "log.h"
 #include "logo.h"
@@ -1014,6 +1015,26 @@ static uint32_t AddStealth(ID3D11DeviceContext* ctx, const XrCompositionLayerBas
   layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
   return n;
 }
+static Sc g_scVit; static XrCompositionLayerQuad g_vitQ; static float g_vitS = -1.f, g_vitA = -1.f; static bool g_vitReady = false; static int g_vitDrawn = -1;
+void Xr_SetVitals(float stam, float adr, bool ready) { g_vitS = stam; g_vitA = adr; g_vitReady = ready; }
+static uint32_t AddVitals(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
+  if ((g_vitS < 0.f && g_vitA < 0.f) || g_pointing) return n;
+  if (!g_scVit.h && !EnsureSc(g_scVit, vitals::W, vitals::H, "endurance adrenaline")) return n;
+  const int s = g_vitS < 0.f ? 0 : 1 + (int)(fminf(g_vitS, 1.f) * 64.f + 0.5f), a = g_vitA < 0.f ? 0 : 1 + (int)(fminf(g_vitA, 1.f) * 64.f + 0.5f);
+  const int pulse = g_vitReady ? (int)((0.5f + 0.5f * sinf(GetTickCount() * 0.008f)) * 6.f + 0.5f) : 0;
+  const int key = s | (a << 8) | (pulse << 16) | (g_vitReady ? 1 << 24 : 0);
+  if (key != g_vitDrawn) {
+    static UINT32 px[vitals::W * vitals::H]; vitals::Draw((unsigned*)px, g_vitS, g_vitA, g_vitReady, pulse / 6.f);
+    if (!FillSc(ctx, g_scVit, px, vitals::W)) return n;
+    g_vitDrawn = key;
+  }
+  XrCompositionLayerQuad& q = g_vitQ; q = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  q.space = g_viewSpace; q.eyeVisibility = XR_EYE_VISIBILITY_BOTH; q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+  q.subImage.swapchain = g_scVit.h; q.subImage.imageRect = { {0, 0}, {vitals::W, vitals::H} };
+  q.pose.orientation = { 0.f, 0.f, 0.f, 1.f }; q.pose.position = { 0.f, -0.22f, -1.0f }; q.size = { 0.18f, 0.052f };   // sous la jauge de furtivite
+  layers[n++] = (const XrCompositionLayerBaseHeader*)&q;
+  return n;
+}
 static uint32_t AddWeaponHelp(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
   const int kind = g_helpKey & 15;
   if (!g_helpOn || g_pointing || kind == WH_NONE || GetTickCount() - g_helpTick > 300) return n;
@@ -1782,6 +1803,7 @@ bool Xr_FrameStereo(ID3D11DeviceContext* ctx, ID3D11Texture2D* const tex[2], con
     n = AddFps(ctx, layers, n);
     n = AddWeaponHelp(ctx, layers, n);
     n = AddStealth(ctx, layers, n);
+    n = AddVitals(ctx, layers, n);
     n = AddBladeBar(ctx, layers, n);
   }
   EndXrFrame(fs, layers, n, "stereo", g_stereoNo);

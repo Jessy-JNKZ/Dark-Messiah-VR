@@ -122,6 +122,8 @@
 
 <p align="center"><img src="images/hud/stealth-gauge.png" alt="Jauge de furtivité (à découvert, à moitié caché, bien caché) — affichée accroupi, pas encore testée au casque" width="540"><br><sub>Jauge de furtivité (à découvert, à moitié caché, bien caché) — affichée accroupi, pas encore testée au casque</sub></p>
 
+<p align="center"><img src="images/hud/stamina-adrenaline.png" alt="Barres d'endurance et d'adrénaline (« Coup prêt » : adrénaline pleine) — affichées seulement quand elles servent, pas encore testées au casque" width="360"><br><sub>Barres d'endurance et d'adrénaline (« Coup prêt » : adrénaline pleine) — affichées seulement quand elles servent, pas encore testées au casque</sub></p>
+
 ### Commandes à l'écran et roue
 
 <table>

@@ -355,6 +355,7 @@ static bool WeaponName(char* out, size_t n) {
 // RecvProp (moteur Dark Messiah, 0x3C octets) : nom +0, type +4, sous-table +0x28, decalage +0x2C. Type 0 = int, 1 = float, 6 = table.
 struct StatOff { int off = -1, type = 0; };
 static StatOff g_offHp, g_offMaxHp, g_offMana, g_offMaxMana;
+static StatOff g_offStam, g_offMaxStam, g_offAdr, g_offMaxAdr, g_offAdrNeed, g_offStealth;
 static bool g_statsResolved = false;
 static void FindStats(void* tbl, int base, int depth) {
   if (!tbl || depth > 8) return;
@@ -369,6 +370,12 @@ static void FindStats(void* tbl, int base, int depth) {
     else if (!strcmp(nm, "m_fMaxHealth")) dst = &g_offMaxHp;
     else if (!strcmp(nm, "m_fMana")) dst = &g_offMana;
     else if (!strcmp(nm, "m_fMaxMana")) dst = &g_offMaxMana;
+    else if (!strcmp(nm, "m_fStamina")) dst = &g_offStam;
+    else if (!strcmp(nm, "m_fMaxStamina")) dst = &g_offMaxStam;
+    else if (!strcmp(nm, "m_fAdrenaline")) dst = &g_offAdr;
+    else if (!strcmp(nm, "m_fMaxAdrenaline")) dst = &g_offMaxAdr;
+    else if (!strcmp(nm, "m_fAdrenalineNeeded")) dst = &g_offAdrNeed;
+    else if (!strcmp(nm, "m_fStealth")) dst = &g_offStealth;
     if (dst) { dst->off = base + off; dst->type = type; }
   }
 }
@@ -410,6 +417,31 @@ static void StealthTick(bool world, bool crouched) {
   if (v >= 0.f && fabsf(v - logged) > 0.05f && GetTickCount() - t > 500) { t = GetTickCount(); logged = v; Log("Input: furtivite %.2f (accroupi %d)", v, crouched ? 1 : 0); }
   if (v > 0.01f) seen = true;   // sans la competence Camouflage la valeur reste nulle : pas de jauge
   Xr_SetStealth(seen && crouched && v >= 0.f ? (v > 1.5f ? v / 100.f : v) : -1.f);
+}
+// Endurance (visible tant qu'elle n'est pas pleine) et adrenaline (quand elle change, ou en continu quand le coup est pret).
+static void VitalsTick(bool world) {
+  float s = -1.f, ms = -1.f, a = -1.f, ma = -1.f, need = -1.f;
+  if (world && g_statsResolved) {
+    __try { char* pl = LocalPlayer(); if (pl) {
+      if (g_offStam.off >= 0 && g_offMaxStam.off >= 0) { s = ReadStat(pl, g_offStam); ms = ReadStat(pl, g_offMaxStam); }
+      if (g_offAdr.off >= 0 && g_offMaxAdr.off >= 0) { a = ReadStat(pl, g_offAdr); ma = ReadStat(pl, g_offMaxAdr); }
+      if (g_offAdrNeed.off >= 0) need = ReadStat(pl, g_offAdrNeed);
+    } } __except (EXCEPTION_EXECUTE_HANDLER) { s = ms = a = ma = need = -1.f; }
+  }
+  static bool once = false;
+  if (!once && g_statsResolved) { once = true; Log("Input: endurance 0x%X/0x%X, adrenaline 0x%X/0x%X seuil 0x%X, furtivite 0x%X", g_offStam.off, g_offMaxStam.off, g_offAdr.off, g_offMaxAdr.off, g_offAdrNeed.off, g_offStealth.off); }
+  const DWORD now = GetTickCount();
+  static DWORD sT = 0, aT = 0, logT = 0; static float lastA = 0.f;
+  float fs = -1.f, fa = -1.f; bool ready = false;
+  if (ms > 0.f && s >= 0.f) { if (s < ms - 0.5f) sT = now; if (sT && now - sT < 1200) fs = fminf(fmaxf(s / ms, 0.f), 1.f); }
+  if (ma > 0.f && a >= 0.f) {
+    const float full = (need > 0.f && need <= ma) ? need : ma;
+    ready = a >= full - 0.5f;
+    if (fabsf(a - lastA) > 0.5f) { aT = now; lastA = a; }
+    if (a > 0.5f && (ready || (aT && now - aT < 4000))) fa = fminf(a / full, 1.f);
+  }
+  if (world && (fs >= 0.f || fa >= 0.f) && now - logT > 3000) { logT = now; Log("Input: endurance %.0f/%.0f, adrenaline %.0f/%.0f (seuil %.0f)", s, ms, a, ma, need); }
+  Xr_SetVitals(fs, fa, ready && fa >= 0.f);
 }
 // ---- Barre d'objets (9 cases) : inventaire du joueur (DT_LocalPlayerExclusive.m_hInventory @0x2C0C, classe MM_InventoryServer) ----
 // m_hItems[50] @0x1388, m_itemCounts[50] @0x1450, m_itemSlots[50] @0x1518 ; la barre = cases 39 a 47. Nom de l'objet : m_szItemName @0xF78.
@@ -808,7 +840,7 @@ void Input_Tick() {
   const bool haveIn = Xr_GetInput(&in), focus = GameHasFocus();
   if (focus) g_gameWnd = GetForegroundWindow();
   { static bool pt = false; const bool t = haveIn && (in.trigger[0] > 0.6f || in.trigger[1] > 0.6f); if (t && !pt && !focus) RefocusGame(); pt = t; }
-  if (!haveIn || !focus) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Xr_SetStealth(-1.f); g_gestHeld = false; return; }
+  if (!haveIn || !focus) { ReleaseAll(); Xr_SetPointing(false, 1, false); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Xr_SetStealth(-1.f); Xr_SetVitals(-1.f, -1.f, false); g_gestHeld = false; return; }
   if (!g_logged) { g_logged = true; Log("Input: manettes actives"); }
   TraceState(in, true);
   ClipButton(in);
@@ -865,6 +897,7 @@ void Input_Tick() {
     Xr_SetPointing(true, g_hand, !world || !g_everInGame);
     Xr_SetWristStats(false, 0, 0, 0, 0);
     Xr_SetStealth(-1.f);
+    Xr_SetVitals(-1.f, -1.f, false);
     Bridge_SetBeltGrab(false); Bridge_SetInventoryBack(world && gameUi != 1); Bridge_SetHeavy(-1.f, 0.f); Bridge_SetParry(false); Xr_SetBladeBar(-1.f); Xr_SetBladeParry(false); Bridge_SetAlerts(0.f, 0.f); g_gestHeld = false;
     if (g_wheelOn) { g_wheelOn = false; Xr_SetWheel(false, nullptr); }
     if (world && gameUi != 1) SendInventoryCells();
@@ -973,6 +1006,7 @@ void Input_Tick() {
     if (!ok) hp = mhp = mn = mmn = -1.f;                                        // valeurs inconnues : la plaque s'affiche avec "?"
     Xr_SetWristStats(world, hp, mhp, mn, mmn);
     StealthTick(world, g_crouch);
+    VitalsTick(world);
     // Alertes : PV bas = battement de coeur (halo rouge pulse, PV restants rouge lumineux, double vibration dans les deux mains) ;
     // mana basse = halo bleu fixe et mana restant bleu lumineux. Le coeur bat plus vite quand les PV baissent.
     static double beatT0 = 0; static int beatStep = 0; static bool wasLow = false, wasLowMana = false;
@@ -1049,9 +1083,9 @@ void Input_Tick() {
   }
   // stick gauche : clic = course ; double clic = marche (bascule, rien a maintenir)
   if (in.thumbClick[0] && !g_prevClickL) {
-    static DWORD lastClick = 0; const DWORD t = GetTickCount();
-    if (lastClick && t - lastClick < 400) { g_walk = !g_walk; g_run = false; lastClick = 0; Xr_Haptic(0, 0.6f, g_walk ? 150 : 50); Log("Input: marche %s", g_walk ? "activee" : "coupee"); }
-    else { g_run = !g_run; lastClick = t; }
+    static DWORD lastClick = 0; static bool walkBefore = false; const DWORD t = GetTickCount();   // walkBefore : la course du 1er clic coupe la marche avant le 2e
+    if (lastClick && t - lastClick < 400) { g_walk = !walkBefore; g_run = false; lastClick = 0; Xr_Haptic(0, 0.6f, g_walk ? 150 : 50); Log("Input: marche %s", g_walk ? "activee" : "coupee"); }
+    else { walkBefore = g_walk; g_run = !g_run; lastClick = t; }
   }
   g_prevClickL = in.thumbClick[0];
   bool grip = selMode;
@@ -1088,6 +1122,7 @@ void Input_Tick() {
   }
   // course : un clic sur le stick gauche l'enclenche, elle s'arrete quand on relache la direction (ou nouveau clic)
   if (lx * lx + ly * ly < 0.2f * 0.2f) g_run = false;
+  if (g_run && g_walk) { g_walk = false; Log("Input: course -> marche coupee"); }   // courir quitte le mode marche : a l arret on ne le reprend pas
   Key(SC_LSHIFT, g_run);
   // stick droit bas : s'accroupir (reste actif) ; stick droit haut : se relever s'il est accroupi, sinon saut
   bool up = in.stick[1][1] > 0.7f, down = in.stick[1][1] < -0.7f;
