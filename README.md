@@ -112,6 +112,14 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/hud/ring-charge.png" alt="Sword charge" width="240"><br><sub>Sword charge</sub></td>
+    <td align="center" width="33%"><img src="images/hud/ring-charge-ready.png" alt="Charge ready" width="240"><br><sub>Charge ready</sub></td>
+    <td align="center" width="33%"><img src="images/hud/ring-parry.png" alt="Parry" width="240"><br><sub>Parry</sub></td>
+  </tr>
+</table>
+
 ### On-screen controls and wheel
 
 <table>

@@ -112,6 +112,14 @@
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="images/hud/ring-charge.png" alt="Charge de l'épée" width="240"><br><sub>Charge de l'épée</sub></td>
+    <td align="center" width="33%"><img src="images/hud/ring-charge-ready.png" alt="Charge prête" width="240"><br><sub>Charge prête</sub></td>
+    <td align="center" width="33%"><img src="images/hud/ring-parry.png" alt="Parade" width="240"><br><sub>Parade</sub></td>
+  </tr>
+</table>
+
 ### Commandes à l'écran et roue
 
 <table>
