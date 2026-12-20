@@ -155,21 +155,31 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 
 ### VR settings panel
 
+Seven categories in a side menu, fine settings in sub-pages, a help line for the pointed setting, live frame rate and resolution, graphics presets, and a blue dot on changed values. Rendered outside the game with example values; not yet tested in the headset.
+
 <table>
   <tr>
     <td align="center" width="33%"><img src="images/interface/menu-news.png" alt="News"><br><sub>News</sub></td>
-    <td align="center" width="33%"><img src="images/interface/menu-display.png" alt="Display"><br><sub>Display</sub></td>
-    <td align="center" width="33%"><img src="images/interface/menu-hands.png" alt="Hands"><br><sub>Hands</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-graphics.png" alt="Graphics"><br><sub>Graphics</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-interface.png" alt="Interface"><br><sub>Interface</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="images/interface/menu-weapons.png" alt="Weapons"><br><sub>Weapons</sub></td>
-    <td align="center" width="33%"><img src="images/interface/menu-spells.png" alt="Spells"><br><sub>Spells</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-combat.png" alt="Combat"><br><sub>Combat</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-comfort.png" alt="Comfort"><br><sub>Comfort</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-character.png" alt="Character"><br><sub>Character</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="images/interface/menu-help.png" alt="Help"><br><sub>Help</sub></td>
+    <td align="center" width="33%"><img src="images/interface/menu-weapons.png" alt="Held weapon"><br><sub>Held weapon</sub></td>
     <td align="center" width="33%"><img src="images/interface/menu-controls.png" alt="Controls"><br><sub>Controls</sub></td>
   </tr>
 </table>
 
 ### Latest changes
 
+- New VR settings panel: side menu with its own icons, game-like categories, sub-pages, help line, graphics presets (not yet tested in the headset)
+- Parry with the left grip or left trigger, with the game's own parry animation; the right trigger still attacks when gestures are on (not yet tested in the headset)
+- Cinematics shown on a flat screen; quest messages visible in VR
 - Bow nocking uses the game's own animation: the hand follows the arrow from the quiver to the string, chained shots included (the tension gauge is gone)
 - On-screen help at the bottom right: the controls for the weapon in hand, with controller icons (can be turned off)
 - Stutter-free selection wheel, with the original item images read from your own game installation
@@ -177,10 +187,10 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 - Grip icons on objects you can pick up; redrawn calibration silhouette
 - DXVK included and installed automatically for a better frame rate
 - Much better frame rate outdoors: the game's uncached console-variable lookup is now cached (42 to 55-58 frame pairs/s at one test spot)
-- "Simple water" option (no reflections), on by default, under Display
+- "Simple water" option (no reflections), on by default, on the Graphics page
 - Hold X to record an animated GIF of the headset view (saved in the mod's `clips` folder)
 - Fixes: bow turning at full draw or after using the lens
-- In-game performance measurement (Spells tab, advanced settings)
+- In-game performance measurement (Graphics page)
 - Aiming lens by touching the left trigger with the bow drawn
 - Walk: double-click the left stick (toggle)
 - "Default" button next to "Reset to 0"
@@ -225,7 +235,7 @@ Elements drawn by the mod (rendered outside the game, with example values). The 
 - **🧭 6DoF tracking:** head position and orientation drive the camera in real time, with room-scale movement.
 - **🖥️ HUD on your wrists and in space:** health and mana gauges on the left hand, a charge / parry gauge on the right hand while a melee weapon is held, plus menus and the inventory on floating 3D planes.
 - **🕹️ Motion controllers:** movement, aiming and interaction with Meta Quest and other OpenXR controllers.
-- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. Haptic feedback on charge and parry. A charged attack plays the game's own full animation (arms, hands and weapon).
+- **⚔️ Physical melee:** hold the right grip and swing to strike (the direction follows the gesture, no false positives without the grip); grip + trigger charges a heavy attack; a blade held across the body parries. The buttons always work too: right trigger attacks, left grip or left trigger parries (and gestures can be turned off). Haptic feedback on charge and parry. A charged attack plays the game's own full animation (arms, hands and weapon).
 - **🛡️ Shield and daggers:** the shield follows your left hand and raising it parries (health and mana gauges move in front of your fist); with dual daggers, each hand strikes.
 - **🏹 Bow drawing:** the string follows your hand, with its own tension and hand-pose settings, the game's nocking animation, tension vibrations and a haptic click at full draw.
 - **🔥 Spells:** spells leave from your right hand and go where you point it; telekinesis picks objects with the grip and the left trigger puts them down.

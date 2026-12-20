@@ -442,7 +442,7 @@ static bool PointerHit(int hand, float* u, float* v, V3* org, V3* dir, float* t,
 static bool PanelPlane(Plane* p) {
   if (!g_pointing || !Ui_Visible()) return false;
   Plane b; if (!CurrentPlane(&b)) return false;
-  float pw = b.W * 0.34f, k = pw / (float)UI_W;          // metres par pixel de texture
+  float pw = b.W * 0.34f * UI_W / 800.f, k = pw / (float)UI_W;          // metres par pixel de texture
   int vw, vh; Ui_ViewSize(&vw, &vh);
   float W = vw * k, H = vh * k, fullH = UI_H * k;
   p->cyl = false; p->R = p->theta = 0.f; p->W = W; p->H = H; p->y = b.y;
@@ -936,10 +936,12 @@ static uint32_t AddVignette(ID3D11DeviceContext* ctx, const XrCompositionLayerBa
 static const UINT FP_W = 512, FP_H = 64;
 static Sc g_scFps; static XrCompositionLayerQuad g_fpsQ; static bool g_fpsOn = false; static int g_fpsShown = -1;
 void Xr_SetShowFps(bool on) { g_fpsOn = on; }
+static int g_fpsNow = 0;
+void Xr_GetFps(int* fps, int* w, int* h) { UINT gw = 0, gh = 0; Bridge_GetSize(&gw, &gh); *fps = g_fpsNow; *w = (int)gw; *h = (int)gh; }
 static uint32_t AddFps(ID3D11DeviceContext* ctx, const XrCompositionLayerBaseHeader** layers, uint32_t n) {
-  if (!g_fpsOn) { g_fpsShown = -1; return n; }
   static DWORD t0 = 0; static int cnt = 0, fps = 0; DWORD now = GetTickCount(); ++cnt;
-  if (!t0) t0 = now; else if (now - t0 >= 500) { fps = (int)(cnt * 1000.f / (now - t0) + 0.5f); cnt = 0; t0 = now; }
+  if (!t0) t0 = now; else if (now - t0 >= 500) { fps = (int)(cnt * 1000.f / (now - t0) + 0.5f); cnt = 0; t0 = now; g_fpsNow = fps; }
+  if (!g_fpsOn) { g_fpsShown = -1; return n; }
   if (!g_scFps.h && !EnsureSc(g_scFps, FP_W, FP_H, "fps")) return n;
   UINT gw = 0, gh = 0; Bridge_GetSize(&gw, &gh);   // taille reellement rendue par le jeu (celle de ce lancement)
   static UINT resShown = 0;
@@ -1046,14 +1048,14 @@ static uint32_t AddWeaponHelp(ID3D11DeviceContext* ctx, const XrCompositionLayer
     auto add = [&](const wchar_t* a, const wchar_t* b, const wchar_t* note, const wchar_t* act) { if (nl < 4) l[nl++] = { { a, b }, note, act }; };
     switch (kind) {
       case WH_MELEE: case WH_SHIELD: case WH_DAGGER:
+        add(L"trigger_R", nullptr, L"", L"Attaque");
         if (gest) {
           if (kind == WH_DAGGER) add(L"grip_L", L"grip_R", L"+ geste", L"Attaque"); else add(L"grip_R", nullptr, L"+ geste", L"Attaque");
           if (heavy) add(L"grip_R", L"trigger_R", L"", L"Attaque lourde");
-        } else add(L"trigger_R", nullptr, L"", L"Attaque");
-        if (gest && parry) add(nullptr, nullptr, kind == WH_SHIELD ? L"bouclier levé" : L"arme en travers", L"Parade");
-        else if (!gest) add(L"trigger_L", nullptr, L"", L"Parade");
+        }
+        add(L"grip_L", nullptr, gest && parry ? (kind == WH_SHIELD ? L"ou bouclier levé" : L"ou arme en travers") : L"", L"Parade");
         break;
-      case WH_BOW:   add(L"trigger_R", nullptr, L"maintenir, relâcher", L"Tirer"); add(L"trigger_L", nullptr, L"arc tendu", L"Loupe"); add(nullptr, nullptr, L"loupe : stick droit haut/bas", L"Zoom"); break;
+      case WH_BOW:   add(L"trigger_R", nullptr, L"maintenir, relâcher", L"Tirer"); add(L"trigger_L", nullptr, L"arc tendu", L"Loupe"); add(nullptr, nullptr, L"stick droit haut/bas", L"Zoom"); break;
       case WH_SPELL: add(L"trigger_R", nullptr, L"", L"Lancer le sort"); break;
       case WH_TK:    add(L"grip_R", nullptr, L"maintenir", L"Saisir"); add(L"trigger_L", nullptr, L"", L"Poser"); break;
       case WH_CARRY: add(L"trigger_R", nullptr, L"", L"Lancer"); add(L"grip_R", nullptr, L"", L"Poser"); break;

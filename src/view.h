@@ -33,6 +33,10 @@ void View_SetHideAim(bool on);   // masque le reticule et le cadre des objets vi
 void View_ConfigureConsole(bool hideViewmodel, const char* extraCmds);
 // true si la vue 3D du monde est active (sinon menus)
 bool View_InWorld();
+void View_SetParryAnim(bool on);    // parade aux touches : animation d'origine du jeu
+bool View_Cinematic();             // cinematique du jeu en cours, a montrer sur ecran plat
+void View_SetCineFlat(bool on);
+int View_HintRects(int (*out)[4], int max);    // messages du jeu (quetes, conseils) affiches en ce moment
 int View_SheetFills(int (*out)[4], int max);   // fonds que la fiche du personnage dessine en ce moment (infobulles)
 bool View_EntityModel(void* ent, char* out, int n);   // chemin du modele d'une entite cliente
 bool View_ShieldHeld();   // un bouclier est accroche a la main gauche du joueur

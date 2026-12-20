@@ -113,6 +113,7 @@ static void __fastcall Hook_OverrideView(void* self, void* edx, BYTE* v) {
       Log("  +%02X: %10.3f %10.3f %10.3f %10.3f", i, f[i/4], f[i/4+1], f[i/4+2], f[i/4+3]);
   }
   if (!g_enabled) return;
+  if (View_Cinematic() && View_GameUIVisible() != 1) return;   // vue du jeu intacte : le pont l'affiche sur l'ecran plat
 
   float* fov = (float*)(v + kOffFov); float* org = (float*)(v + kOffOrigin); float* ang = (float*)(v + kOffAngles);
   bool sane = std::isfinite(*fov) && *fov > 10.f && *fov < 170.f && std::isfinite(ang[0]) && std::isfinite(ang[1]) &&
@@ -375,8 +376,40 @@ static void NoteSheetFill(int a, int b, int c, int d) {
   for (int i = 0; i < 8; ++i) { if (!memcmp(g_fills[i].r, r, sizeof r)) { slot = i; break; } if (g_fills[i].t < g_fills[slot].t) slot = i; }
   memcpy(g_fills[slot].r, r, sizeof r); g_fills[slot].t = now;
 }
-int View_SheetFills(int (*out)[4], int max) {
+// Messages du jeu ("Objectif ajoute", conseils) : le fond que dessine HudHintDisplay*, repris dans le casque meme quand le HUD est masque.
+static SheetFill g_hints[2] = {};
+// Cinematiques du jeu : reconnues a leurs bandes noires (HudCinematicBars), rendues a plat sur un ecran (une seule vue au lieu de deux).
+static DWORD g_cineTick = 0; static bool g_cineFlat = true;
+void View_SetCineFlat(bool on) { g_cineFlat = on; }
+bool View_Cinematic() { return g_cineFlat && g_cineTick && GetTickCount() - g_cineTick < 500; }
+static void NoteCineBars(int a, int b, int c, int d) {
+  if (abs(d - b) < 8 || abs(c - a) < 600) return;   // bandes repliees ou autre dessin
+  const unsigned top = g_psp > 0 ? g_pstack[g_psp - 1] : 0;
+  if (!top || !g_ipanel) return;
+  const char* nm = VCall<const char*>(g_ipanel, 37, top);
+  if (!IsTextPtr(nm) || strcmp(nm, "HudCinematicBars")) return;
+  if (!View_Cinematic() && g_cineFlat) Log("View: cinematique -> ecran plat");
+  g_cineTick = GetTickCount();
+}
+static void NoteHintFill(int a, int b, int c, int d) {
+  const unsigned top = g_psp > 0 ? g_pstack[g_psp - 1] : 0;
+  if (!top || !g_ipanel) return;
+  const char* nm = VCall<const char*>(g_ipanel, 37, top);
+  if (!IsTextPtr(nm) || strncmp(nm, "HudHintDisplay", 14)) return;
+  int x = 0, y = 0; VCall<void>(g_ipanel, 10, top, &x, &y);   // IPanel::GetAbsPos : les dessins sont relatifs au panneau
+  const int r[4] = { x + (a < c ? a : c), y + (b < d ? b : d), x + (a < c ? c : a), y + (b < d ? d : b) };
+  if (r[2] - r[0] < 90 || r[3] - r[1] < 14 || r[2] - r[0] > 2000 || r[3] - r[1] > 600) return;
+  SheetFill& f = g_hints[nm[14] ? 1 : 0];
+  static int logs = 0; if (logs < 12 && memcmp(f.r, r, sizeof r)) { ++logs; Log("VGUI: message du jeu %s en %d,%d - %d,%d", nm, r[0], r[1], r[2], r[3]); }
+  memcpy(f.r, r, sizeof r); f.t = GetTickCount();
+}
+int View_HintRects(int (*out)[4], int max) {
   const DWORD now = GetTickCount(); int n = 0;
+  for (int i = 0; i < 2 && n < max; ++i) if (g_hints[i].t && now - g_hints[i].t < 150) memcpy(out[n++], g_hints[i].r, sizeof g_hints[i].r);
+  return n;
+}
+int View_SheetFills(int (*out)[4], int max) {
+  const DWORD now = GetTickCount(); int n = View_HintRects(out, max);
   for (int i = 0; i < 8 && n < max; ++i) if (g_fills[i].t && now - g_fills[i].t < 150) memcpy(out[n++], g_fills[i].r, sizeof g_fills[i].r);
   return n;
 }
@@ -389,9 +422,18 @@ static void DiagDraw(int K, int a, int b, int c, int d) {   // DIAG : premiers c
   const char* nm = top && g_ipanel ? VCall<const char*>(g_ipanel, 37, top) : nullptr;
   Log("DIAG dessin f%d panneau %08X '%s' profondeur %d (%d,%d,%d,%d)", K, top, IsTextPtr(nm) ? nm : "?", g_psp, a, b, c, d);
 }
+// Voiles plein ecran du jeu (adrenaline, sous l'eau, mort proche) : poses sur le plan du HUD ils formaient un grand rectangle
+// autour de l'inventaire. En jeu, on ne les dessine pas.
+static bool ScreenVeil(int a, int b, int c, int d) {
+  if (!g_bbW || abs(c - a) < (int)g_bbW * 9 / 10 || abs(d - b) < (int)g_bbH * 9 / 10) return false;
+  if (!View_InWorld() || View_GameUIVisible() != 0) return false;   // menus et cinematiques : rien de change
+  static bool logged = false; if (!logged) { logged = true; Log("View: voile plein ecran ecarte (%d,%d - %d,%d)", a, b, c, d); }
+  return true;
+}
 template <int K> static void __fastcall Hook_Draw4(void* self, void* edx, int a, int b, int c, int d) {
   DiagDraw(K, a, b, c, d);
-  if (K == 0) NoteSheetFill(a, b, c, d);
+  if (K == 3 && ScreenVeil(a, b, c, d)) return;
+  if (K == 0) { NoteSheetFill(a, b, c, d); NoteHintFill(a, b, c, d); NoteCineBars(a, b, c, d); }
   int in = InAimPanel();
   if (in == 2) NoteRect(a, b, c, d);
   if (in && g_hideAim) return;   // reticule et cadre : plus dessines (remplaces par le libelle VR)
@@ -1011,11 +1053,13 @@ static bool g_fingOn = true, g_fingInv = false; static float g_fingAmp = 1.f;
 void View_SetFingers(bool on, bool invert, float amp) { g_fingOn = on; g_fingInv = invert; g_fingAmp = amp; }
 static bool IdentifyFingers(const float* orig, const ArmDef& A, int hnd) {
   V3f T = { orig[A.fing[4][0]*12+3], orig[A.fing[4][0]*12+7], orig[A.fing[4][0]*12+11] };
-  float dist[4]; int ord[4] = { 0, 1, 2, 3 };
+  float dist[4];
   for (int f = 0; f < 4; ++f) { const float* m = orig + A.fing[f][0]*12; dist[f] = Vl(Vs({ m[3], m[7], m[11] }, T)); }
   for (int f = 0; f < 4; ++f) if (!(dist[f] > 0.5f && dist[f] < 50.f)) return false;   // os pas encore calcules (zeros) : on reessaie a l'image suivante
-  for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 4; ++j) if (dist[ord[j]] < dist[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
-  for (int i = 0; i < 4; ++i) A.ord[i] = ord[i];
+  // Les noms d'os sont fixes (A = index ... D = auriculaire). Les trier par distance au pouce donnait un ordre faux quand des os
+  // n'etaient pas encore calcules (vu sur la main droite : index et auriculaire inverses, doigts plies a l'envers).
+  for (int i = 0; i < 4; ++i) A.ord[i] = i;
+  const int* ord = A.ord;
   // Sens de flexion fixe : les deux mains sont en miroir, le produit (travers de la paume x doigt) change donc de signe de l'une
   // a l'autre. Le deduire de la pose du moment retournait parfois les doigts de la main droite.
   A.bendSign = hnd ? -1.f : 1.f; A.ordOk = true;
@@ -1177,6 +1221,8 @@ static bool g_thActive = false; static DWORD g_thStart = 0;
 void View_StartThrow() { g_thActive = true; g_thStart = GetTickCount(); Log("View: lancer d'objet - animation d'origine du jeu"); }
 // sortie d'une arme ou d'un sort : le jeu joue son animation d'origine (meme fin que le lancer : main revenue au calme, 1,5 s au plus)
 // View_StartThrow sert de base ; l'arc est alors laisse lui aussi au jeu.
+static DWORD g_prTick = 0;   // derniere image avec la parade aux touches
+void View_SetParryAnim(bool on) { if (on) g_prTick = GetTickCount(); }
 void View_StartDraw() { g_thActive = true; g_thStart = GetTickCount(); Log("View: sortie d'arme/sort - animation d'origine du jeu"); }
 // Encochage a l'arc : le jeu amene la fleche du dos jusqu'a la corde avec sa main droite. Pendant cette phase (debut du tirage),
 // les bras et l'arc restent a l'animation d'origine ; ensuite les manettes reprennent (tension, visee).
@@ -1202,11 +1248,13 @@ static void NockUpdate() {
     g_nkActive = false; Log("View: encochage - fin de l'animation d'origine (%lu ms, sequence %d)", now - st, seq);
   }
 }
+// parade aux touches : le jeu garde la main 250 ms apres le relachement (retour de l'arme)
 static bool HeavyNative() {
+  if (g_prTick && GetTickCount() - g_prTick >= 250) { g_prTick = 0; g_hfEnd = GetTickCount(); }
   unsigned seq; bool ch; unsigned long since;
   if (g_hfActive && !Input_HeavyState(&seq, &ch, &since)) { g_hfActive = false; g_hfEnd = GetTickCount(); }
   if (g_thActive && GetTickCount() - g_thStart > 1500) { g_thActive = false; g_hfEnd = GetTickCount(); }
-  return g_hfActive || g_thActive || g_nkActive;
+  return g_hfActive || g_thActive || g_nkActive || g_prTick;
 }
 static void HeavyUpdate(V3f p) {   // p : main droite d'origine dans le repere du viewmodel
   if (g_thActive) {
@@ -2124,7 +2172,7 @@ static bool __fastcall Hook_SetupBones(void* renderable, void* edx, float* out, 
         DriveFingers(data, orig, A, hnd, 0.f, 0.f, kStr); ok = false;
       }
       if (bowOn) { if (hnd == 0 || nocking || tr > 0.2f) ok = false; tr = 0.f; }
-      else if (hnd == 1 && Input_WeaponEntity()) ok = false;   // main qui tient l'arme
+      else if ((hnd == 1 && Input_WeaponEntity()) || Input_MeleeHeld()) ok = false;   // arme tenue : le grip sert a parer, pas aux doigts
       if (ok) DriveFingers(data, orig, A, hnd, gr, tr);
     }
     did = true;

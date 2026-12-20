@@ -1,2 +1,3 @@
 #include <windows.h>
 101 RCDATA "logo_256.bgra"
+102 RCDATA "menu_icons.bgra"

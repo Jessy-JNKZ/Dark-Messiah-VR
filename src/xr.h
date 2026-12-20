@@ -35,6 +35,7 @@ enum { WH_NONE, WH_MELEE, WH_SHIELD, WH_DAGGER, WH_BOW, WH_SPELL, WH_TK, WH_CARR
 void Xr_SetWeaponHelp(int kind, bool gestures, bool heavy, bool parry);
 void Xr_SetWeaponHelpOn(bool on);
 void Xr_SetShowFps(bool on);                                   // compteur de FPS en haut a droite
+void Xr_GetFps(int* fps, int* w, int* h);                   // images/s mesurees et taille rendue par le jeu
 void Xr_SetBowGaugeOn(bool on);                                // jauge de charge de l arc (option)
 void Xr_SetBowGaugeFast(bool fast);                           // tir enchaine (Archerie 3) : jauge doree
 void Xr_SetBowGauge(float frac);                               // progression 0..1+ ; < 0 = masquee

@@ -22,10 +22,12 @@ bool Input_Moving();                          // une direction de deplacement es
 void Input_SetSwing(bool on, float speed, bool heavy, bool parry, float heavyTime);
 // true pendant qu'un geste d'epee maintient une action (parade, charge, coup) : la pose des doigts/de l'arme n'est pas memorisee.
 bool Input_GestureHeld();
+bool Input_MeleeHeld();                 // arme de melee en main
 void Input_SetHeavyAnim(bool on);
 void Input_SetWeights(float sword, float dagger, float staff, float shield, bool clickLock);   // poids des armes (0..1), curseur fige au clic
 void Input_SetHeadBob(bool on);   // balancement de tete du jeu en marchant
-float Input_LensPower();            // grossissement de la loupe (1,2 a 2,5)
+float Input_LensPower();
+constexpr float LENS_MIN = 1.2f, LENS_MAX = 2.5f;   // limites du grossissement de la loupe            // grossissement de la loupe (1,2 a 2,5)
 bool Input_Zoom();                 // arc en main, gachette gauche tenue
 bool Input_LensLift();             // visee relevee (loupe ouverte, et jusqu'au depart de la fleche)
 const char* Input_WeaponName();   // classe de l'arme active, "(aucune)" mains vides, "?" pas encore lue

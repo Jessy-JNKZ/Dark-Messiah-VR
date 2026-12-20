@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 namespace dmvr {
-const int UI_W = 800, UI_H = 1120;
+const int UI_W = 960, UI_H = 1120;
 const int CAL_W = 1600, CAL_H = 1200;   // page de calibrage (pleine vue)
 // Panneau de reglages VR (dessine par le mod, affiche a cote du menu en mode pointage). iniPath : fichier de configuration.
 void Ui_Init(const wchar_t* iniPath);
@@ -14,6 +14,8 @@ void Ui_ViewSize(int* w, int* h);
 bool Ui_IsOpen();
 // Contexte ou le panneau s'affiche par defaut (menus) ; ailleurs (inventaire) il reste masque sauf demande explicite (clic stick gauche).
 void Ui_SetAllowed(bool on);
+// Arme en main (page « arme tenue ») : 0 epee, 1 dagues, 2 baton, 3 epee et bouclier, 5 arc, -1 rien.
+void Ui_SetHeldWeapon(int kind);
 void Ui_Toggle();
 // Fait defiler le panneau ouvert de d lignes (negatif = vers le haut).
 void Ui_Scroll(int d);

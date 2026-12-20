@@ -18,7 +18,7 @@
 #include <cstring>
 
 namespace dmvr {
-enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
+enum Id { HFOV, FXAA, FXSTR, FXTHR, FXSHARP, HUDDIST, HUDW, CURVED, PSCALE, HUDFIX, HUDBRI, HUDOPA, HUDGAME, HUDAIM, CINEFLAT, MENUDIST, MENUW, MENUFIX, SNAP, ROOM, ROOMDZ,
           HAND0, BOW0 = HAND0 + 12, NOCK = BOW0 + 6, HANDGAP, BOWPOS, WRIST0 = BOWPOS + 3, SWING0 = WRIST0 + 7, BOWFX0 = SWING0 + 7, FEEL0 = BOWFX0 + 3, FSR0 = FEEL0 + 4, DHAND0 = FSR0 + 5, FING0 = DHAND0 + 12, SWORD0 = FING0 + 3, SWORDP = SWORD0 + 3, ARM0 = SWORDP + 3, ADAPT = ARM0 + 1, SHOULD = ADAPT + 1, EYEOFF = SHOULD + 1, WBACK = EYEOFF + 1, SPELLB, HIDEARMS, COMF0, FILT0 = COMF0 + 5, FPS0 = FILT0 + 2, ARR0, GAU0 = ARR0 + 4, BLD0 = GAU0 + 7, WPN0 = BLD0 + 10, ADV = WPN0 + 24, SHPAR, SPL0, WGT0 = SPL0 + 6, HEADBOB = WGT0 + 6, FASTWATER, NOCKANIM, WEAPHELP, INVBACK, N_ROWS };   // HAND0 : 4 groupes (nues G, nues D, armees G, armees D) x roulis/tangage/lacet
 struct Row { const char* label; bool toggle; float mn, mx, step; const wchar_t* sec; const wchar_t* key; float val; const char* fmt; };
 static Row g_rows[N_ROWS] = {
@@ -36,6 +36,7 @@ static Row g_rows[N_ROWS] = {
   { "HUD : opacite",             false, 0.5f,  3, 0.1f,L"Hud",    L"Opacity",      1.0f, "%.1f" },
   { "HUD du jeu (hors inventaire/menus)", true,   0,   1, 1,   L"Hud",    L"GameBars",       0, "" },
   { "HUD du jeu : reticule et cadre des objets", true, 0, 1, 1, L"Hud", L"GameAim",      0, "" },
+  { "Cinematiques sur ecran plat (plus fluide)", true, 0, 1, 1, L"Hud", L"CineFlat",     1, "" },
   { "Menus : distance (m)",      false, 0.8f,  6, 0.1f,L"Menu",   L"Distance",     3, "%.1f" },
   { "Menus : largeur (m)",       false,   1,  10, 0.2f,L"Menu",   L"Width",        3, "%.1f" },
   { "Menu de demarrage et calibrage : direction Meta", true, 0, 1, 1, L"Menu", L"FixedDir", 1, "" },
@@ -72,10 +73,10 @@ static Row g_rows[N_ROWS] = {
   { "Jauges : rotation X",           false,-180, 180, 5,   L"Wrist", L"RotX",         -15, "%.0f" },
   { "Jauges : rotation Y",           false,-180, 180, 5,   L"Wrist", L"RotY",          100, "%.0f" },
   { "Jauges : rotation Z",           false,-180, 180, 5,   L"Wrist", L"RotZ",           180, "%.0f" },
-  { "Coups d'epee par geste",        true,    0,   1, 1,   L"Sword", L"Gestures",       1, "" },
+  { "Gestes (en plus des touches)",  true,    0,   1, 1,   L"Sword", L"Gestures",       1, "" },
   { "Vitesse du coup (m/s)",         false,   1,   5, 0.1f, L"Sword", L"SwingSpeed",    2, "%.1f" },
   { "Attaque lourde (grip + gachette)", true, 0, 1, 1,  L"Sword", L"HeavyGesture",   1, "" },
-  { "Parade (epee en travers)",      true,    0,   1, 1,   L"Sword", L"ParryGesture",   1, "" },
+  { "Parade par geste (epee en travers)", true,    0,   1, 1,   L"Sword", L"ParryGesture",   1, "" },
   { "Attaque lourde : charge (s)",   false, 0.3f,  2, 0.1f, L"Sword", L"HeavyTime",     0.8f, "%.1f" },
   { "Attaque lourde : vibrations",   true,    0,   1, 1,   L"Sword", L"HeavyHaptics",   1, "" },
   { "Barre HUD (remplacee par la lame)",  true,    0,   1, 1,   L"Sword", L"HeavyBar",       0, "" },
@@ -179,15 +180,6 @@ static Row g_rows[N_ROWS] = {
   { "Aide des commandes de l'arme (bas à droite)", true, 0, 1, 1, L"Hud", L"WeaponHelp", 1, "" },
   { "Inventaire : cases nettes et fond sombre", true, 0, 1, 1, L"Hud", L"InventoryBack", 1, "" },
 };
-// Reglages montres sans « Reglages avances » : ce qu'un joueur peut vouloir changer. Les reglages de placement des armes restent visibles.
-static bool Basic(int r) {
-  if ((r >= SWORD0 && r < SWORDP + 3) || (r >= WPN0 && r < WPN0 + 24) || (r >= SPL0 && r < SPL0 + 4) || (r >= WGT0 && r < WGT0 + 6) || (r >= BOW0 && r < BOW0 + 3) || (r >= BOWPOS && r < BOWPOS + 3)) return true;
-  static const int k[] = { FXAA, FXSHARP, HUDDIST, HUDW, HUDAIM, HUDGAME, MENUDIST, MENUW, SNAP, ROOM, COMF0, COMF0 + 1, COMF0 + 2, COMF0 + 3, COMF0 + 4,
-                           FSR0, FSR0 + 1, FSR0 + 4, FPS0, FEEL0, FEEL0 + 1, FING0, ADAPT, SWING0, SWING0 + 1, SWING0 + 2, SWING0 + 3, SWING0 + 5, BOWFX0, BLD0, ADV, SHPAR, HEADBOB, SPELLB, FASTWATER, NOCKANIM, WEAPHELP, INVBACK };
-  for (int v : k) if (v == r) return true;
-  return false;
-}
-static bool Shown(int r) { return g_rows[ADV].val > 0.5f || Basic(r); }
 static float g_def[N_ROWS];   // valeurs livrees avec le mod (bouton « Defaut »)
 static_assert(sizeof(g_rows) / sizeof(g_rows[0]) == N_ROWS, "table des reglages != enum");
 static std::wstring g_ini;
@@ -196,10 +188,7 @@ static bool g_calPose = true;   // posture choisie pour le calibrage en cours (s
 static bool g_open = false, g_dirty = true, g_allowed = true, g_force = false;
 static const int kBtnW = 340, kBtnH = 84;
 
-// Onglets et sections repliables (accordeon : une seule section ouverte par onglet).
-static const char* kTabs[] = { "Annonces", "Affichage", "Mains", "Armes", "Sorts", "Commandes" };
-static const int N_TABS = 6;
-static const int GRP_TEX = 6;   // section des textures HD (cible du lien des annonces)
+// Sections repliables des sous-pages (accordeon : une seule section ouverte par page).
 struct GSeg { const char* sub; int first, count; bool rst; };   // partie d'une section : sous-titre, lignes contigues, bouton de remise a 0
 struct Group { const char* title; int tab, nseg; GSeg seg[3]; bool strip, tex; };
 static const Group g_groups[] = {
@@ -221,41 +210,106 @@ static const Group g_groups[] = {
   { "Jauges PV / mana",           2, 2, { { "Position et taille", WRIST0, 4, false }, { "Rotation", WRIST0 + 4, 3, true } }, true, false },
 
   { "Taille et bras : ajustements", 2, 1, { { nullptr, ARM0, 7, false } }, false, false },
-  { "Epee, hache, masse",         3, 2, { { "Position dans la main", SWORDP, 3, true }, { "Rotation dans la main", SWORD0, 3, true } }, true, false },
+  { "Épée, hache, masse",         3, 2, { { "Position dans la main", SWORDP, 3, true }, { "Rotation dans la main", SWORD0, 3, true } }, true, false },
   { "Dague droite",               3, 2, { { "Position dans la main", WPN0, 3, true }, { "Rotation dans la main", WPN0 + 3, 3, true } }, true, false },
   { "Dague gauche",               3, 2, { { "Position dans la main", WPN0 + 18, 3, true }, { "Rotation dans la main", WPN0 + 21, 3, true } }, true, false },
-  { "Baton",                      3, 2, { { "Position dans la main", WPN0 + 6, 3, true }, { "Rotation dans la main", WPN0 + 9, 3, true } }, true, false },
+  { "Bâton",                      3, 2, { { "Position dans la main", WPN0 + 6, 3, true }, { "Rotation dans la main", WPN0 + 9, 3, true } }, true, false },
   { "Bouclier",                   3, 3, { { "Position dans la main", WPN0 + 12, 3, true }, { "Rotation dans la main", WPN0 + 15, 3, true }, { "Parade", SHPAR, 1, false } }, true, false },
   { "Arc",                        3, 3, { { "Position dans la main", BOWPOS, 3, true }, { "Rotation dans la main", BOW0, 3, true }, { "Tension", BOWFX0, 2, false } }, true, false },
   { "Melee : gestes et attaques", 3, 3, { { nullptr, SWING0, 7, false }, { "Barre sur la lame", BLD0, 2, false }, { "Animation", BLD0 + 9, 1, false } }, true, false },
   { "Melee : jauge de charge",    3, 1, { { nullptr, BLD0 + 2, 7, false } }, false, false },
-  { "Arc : corde et fleche", 3, 3, { { nullptr, NOCK, 2, false }, { "Depart et direction", ARR0, 4, false }, { "Encochage", NOCKANIM, 1, false } }, true, false },
+  { "Arc : corde et flèche", 3, 3, { { nullptr, NOCK, 2, false }, { "Depart et direction", ARR0, 4, false }, { "Encochage", NOCKANIM, 1, false } }, true, false },
   { "Arc tendu : arc",            3, 1, { { "Rotation", BOW0 + 3, 3, true } }, true, false },
   { "Arc tendu : main gauche",    3, 2, { { "Position", DHAND0, 3, true }, { "Rotation", DHAND0 + 3, 3, true } }, true, false },
   { "Arc tendu : main droite",    3, 2, { { "Position", DHAND0 + 6, 3, true }, { "Rotation", DHAND0 + 9, 3, true } }, true, false },
   { "Stabilisation et poids des armes", 3, 1, { { nullptr, WGT0, 6, false } }, false, false },
-  { "Depart du sort (tous les sorts)", 4, 2, { { "Position par rapport a la main", SPL0, 4, false }, { "Direction", SPL0 + 4, 2, true } }, true, false },
+  { "Départ du sort (tous les sorts)", 4, 2, { { "Position par rapport a la main", SPL0, 4, false }, { "Direction", SPL0 + 4, 2, true } }, true, false },
   { "Performances en exterieur", 1, 1, { { nullptr, FASTWATER, 1, false } }, false, false },
 };
 static const int N_GROUPS = sizeof g_groups / sizeof g_groups[0];
-static int g_tab = 0, g_openGrp[N_TABS] = { -1, 0, 13, 14, N_GROUPS - 1, -1 };
+// ---- Pages : sept categories dans le menu lateral, puis leurs sous-pages ----
+enum { PG_NEWS, PG_GFX, PG_HUD, PG_FIGHT, PG_COMF, PG_CHAR, PG_HELP, N_MAIN, PG_GAUGES = N_MAIN, PG_CHARGE, PG_HANDS, PG_HELD, PG_WEAPONS, PG_WEIGHTS, PG_ARROW, PG_CTL, N_PAGES };
+static const char* kTabs[N_MAIN] = { "Annonces", "Graphismes", "Interface", "Combat", "Confort", "Personnage", "Aide" };
+static int Parent(int p) { return p == PG_GAUGES ? PG_HUD : p == PG_CHARGE ? PG_FIGHT : p == PG_CTL ? PG_HELP : p >= N_MAIN ? PG_CHAR : p; }
+enum { E_ROW, E_SUB, E_LINK, E_ADV, E_BENCH, E_CHEAT, E_CALIB, E_TEX, E_LIVE, E_PRESET, E_RESETALL };
+struct Ent { int type, a; const char* txt; };
+static const Ent kGfx[] = { { E_LIVE }, { E_SUB, 0, "Préréglage" }, { E_PRESET },
+  { E_SUB, 0, "Résolution" }, { E_ROW, FSR0 + 3, "Rendu adapté au casque" }, { E_ROW, FSR0 + 4, "Résolution du jeu" },
+  { E_SUB, 0, "Netteté" }, { E_ROW, FSR0, "Upscaling FSR" }, { E_ROW, FSR0 + 1, "FSR : agrandissement (x)" }, { E_ROW, FSR0 + 2, "FSR : netteté" }, { E_ROW, FXAA, "Anticrénelage FXAA" }, { E_ROW, FILT0, "Filtrage des textures (x)" },
+  { E_SUB, 0, "Fluidité" }, { E_ROW, FPS0, "Afficher FPS et résolution" }, { E_ROW, FASTWATER, "Eau simple, sans reflets" }, { E_ROW, CINEFLAT, "Cinématiques sur écran plat" }, { E_BENCH },
+  { E_SUB, 0, "Vue" }, { E_ROW, HFOV, "Champ de vision (deg)" },
+  { E_SUB, 0, "Textures HD (pack optionnel)" }, { E_TEX },
+  { E_ADV, 0, "FXAA, textures lointaines" }, { E_ROW, FXSTR, "FXAA : force" }, { E_ROW, FXTHR, "FXAA : seuil des bords" }, { E_ROW, FXSHARP, "FXAA : netteté" }, { E_ROW, FILT0 + 1, "Textures lointaines : netteté" } };
+static const Ent kHud[] = { { E_SUB, 0, "HUD" }, { E_ROW, HUDGAME, "HUD du jeu" }, { E_ROW, HUDAIM, "Réticule et cadre des objets" }, { E_ROW, WEAPHELP, "Aide des commandes de l'arme" }, { E_ROW, INVBACK, "Inventaire : cases nettes" },
+  { E_ROW, HUDDIST, "Distance (m)" }, { E_ROW, HUDW, "Largeur (m)" }, { E_ROW, CURVED, "Incurvé" }, { E_ROW, HUDOPA, "Opacité" },
+  { E_SUB, 0, "Menus" }, { E_ROW, MENUDIST, "Distance (m)" }, { E_ROW, MENUW, "Largeur (m)" }, { E_ROW, WGT0 + 5, "Curseur figé au clic" },
+  { E_SUB, 0, "Vie et mana" }, { E_ROW, FEEL0 + 1, "Alertes PV / mana" }, { E_LINK, PG_GAUGES, "Placer les jauges au poignet" },
+  { E_ADV, 0, "couleurs, seuils d'alerte" }, { E_ROW, HUDFIX, "HUD : correction des couleurs" }, { E_ROW, HUDBRI, "HUD : luminosité" }, { E_ROW, PSCALE, "HUD : zoom en pointage" }, { E_ROW, MENUFIX, "Menu de départ : direction Meta" }, { E_ROW, FEEL0 + 2, "Alerte PV bas (%)" }, { E_ROW, FEEL0 + 3, "Alerte mana basse (%)" } };
+static const Ent kFight[] = { { E_SUB, 0, "Attaques et parades" }, { E_ROW, SWING0, "Gestes (en plus des touches)" }, { E_ROW, SWING0 + 3, "Parade par geste" }, { E_ROW, SWING0 + 1, "Vitesse du coup (m/s)" }, { E_ROW, BLD0 + 1, "Direction selon le geste" }, { E_ROW, SHPAR, "Bouclier : hauteur de parade" },
+  { E_SUB, 0, "Attaque lourde" }, { E_ROW, SWING0 + 2, "Attaque lourde par geste" }, { E_ROW, SWING0 + 4, "Temps de charge (s)" }, { E_ROW, SWING0 + 5, "Vibrations" }, { E_ROW, BLD0, "Barre sur la lame" }, { E_ROW, BLD0 + 9, "Animation complète du jeu" },
+  { E_SUB, 0, "Arc" }, { E_ROW, BOWFX0, "Vibrations de tension" }, { E_ROW, BOWFX0 + 1, "Temps de tension (s)" }, { E_ROW, NOCKANIM, "Animation d'encochage" },
+  { E_ADV, 0, "jauges de charge" }, { E_ROW, SWING0 + 6, "Barre de charge du HUD" }, { E_ROW, BOWFX0 + 2, "Arc : jauge de charge" }, { E_LINK, PG_CHARGE, "Placer la jauge de la lame" } };
+static const Ent kComf[] = { { E_SUB, 0, "Rotation" }, { E_ROW, COMF0, "Rotation fluide" }, { E_ROW, SNAP, "Cran (deg)" }, { E_ROW, COMF0 + 1, "Vitesse fluide (deg/s)" },
+  { E_SUB, 0, "Vignette" }, { E_ROW, COMF0 + 2, "Vignette de confort" }, { E_ROW, COMF0 + 3, "Force" }, { E_ROW, COMF0 + 4, "Fermeture" },
+  { E_SUB, 0, "Déplacement" }, { E_ROW, ROOM, "Le corps suit la tête" }, { E_ROW, HEADBOB, "Balancement en marchant" },
+  { E_SUB, 0, "Vibrations" }, { E_ROW, FEEL0, "Intensité" },
+  { E_ADV, 0, "suivi du corps" }, { E_ROW, ROOM + 1, "Suivi du corps : marge (cm)" } };
+static const Ent kChar[] = { { E_CALIB }, { E_ROW, ADAPT, "Adapter la taille du personnage" },
+  { E_SUB, 0, "Arme tenue" }, { E_LINK, PG_HELD },
+  { E_SUB, 0, "Mains" }, { E_LINK, PG_HANDS, "Position des mains" }, { E_ROW, FING0, "Animation des doigts" }, { E_ROW, WGT0, "Stabilisation (%)" },
+  { E_LINK, PG_WEIGHTS, "Poids des armes" }, { E_LINK, PG_WEAPONS, "Toutes les armes" }, { E_LINK, PG_ARROW, "Flèche, corde et départ des sorts" },
+  { E_ADV, 0, "bras, épaules, doigts" }, { E_ROW, ARM0, "Bras : ajustement (%)" }, { E_ROW, SHOULD, "Épaules : sous les yeux (cm)" }, { E_ROW, EYEOFF, "Modèle 3D : taille (%)" }, { E_ROW, WBACK, "Épaules : recul avec arme (cm)" }, { E_ROW, SPELLB, "Sort à l'arrêt : recul du corps" }, { E_ROW, HIDEARMS, "Masquer les bras de l'arme" }, { E_ROW, FING0 + 1, "Doigts : inverser la flexion" }, { E_ROW, FING0 + 2, "Doigts : amplitude (%)" } };
+static const Ent kHelp[] = { { E_SUB, 0, "Jouer" }, { E_LINK, PG_CTL, "Commandes à la manette" }, { E_SUB, 0, "Mod" }, { E_RESETALL }, { E_SUB, 0, "Triche" }, { E_CHEAT } };
+struct PageDef { const Ent* e; int n; };
+#define PAGE(a) { a, (int)(sizeof a / sizeof a[0]) }
+static const PageDef kPages[N_MAIN] = { { nullptr, 0 }, PAGE(kGfx), PAGE(kHud), PAGE(kFight), PAGE(kComf), PAGE(kChar), PAGE(kHelp) };
+#undef PAGE
+static int g_tab = PG_NEWS, g_openGrp[N_PAGES];
+static bool g_advOpen[N_PAGES] = {};
+static int g_held = -1, g_confirm = -1; static DWORD g_confirmAt = 0;
+// sections (indices dans g_groups) des sous-pages
+static int SubGroups(int page, int* out) {
+  int n = 0; auto add = [&](int a, int b) { for (int g = a; g <= b; ++g) out[n++] = g; };
+  switch (page) {
+  case PG_GAUGES: add(14, 14); break;
+  case PG_CHARGE: add(23, 23); break;
+  case PG_HANDS: add(9, 12); break;
+  case PG_WEAPONS: add(16, 21); add(25, 27); break;
+  case PG_WEIGHTS: add(28, 28); break;
+  case PG_ARROW: add(24, 24); add(29, 29); break;
+  case PG_HELD:
+    if (g_held == 0) add(16, 16); else if (g_held == 1) add(17, 18); else if (g_held == 2) add(19, 19);
+    else if (g_held == 3) { add(16, 16); add(20, 20); } else if (g_held == 5) { add(21, 21); add(25, 27); }
+    break;
+  }
+  return n;
+}
+static int HeldGroup(int i) { int g[16]; int n = SubGroups(PG_HELD, g); return i < n ? g[i] : -1; }
+static const char* HeldName() { return g_held == 0 ? "épée, hache, masse" : g_held == 1 ? "dagues" : g_held == 2 ? "bâton" : g_held == 3 ? "épée et bouclier" : g_held == 5 ? "arc" : nullptr; }
+void Ui_SetHeldWeapon(int kind) {
+  if (kind == g_held) return;
+  g_held = kind;
+  if (g_tab == PG_HELD) { g_openGrp[PG_HELD] = HeldGroup(0); g_dirty = true; }
+  if (g_tab == PG_CHAR) g_dirty = true;
+}
 
 // geometrie (pixels du panneau)
-static const int kTabY0 = 176, kTabY1 = 230, kTop = 242, kBot = UI_H - 80, kRowH = 58, kSlideH = 90, kSubH = 48, kRstH = 70, kToggleH = 58;
-static const int kIR = UI_W - 40, kRx = UI_W - 54;   // bord droit des cartes / des controles (la barre de defilement est a droite)
-static RECT CloseRect() { return RECT{ 24, UI_H - 70, UI_W - 24, UI_H - 14 }; }
-static RECT TabRect(int t) { int w = (UI_W - 48) / N_TABS; return RECT{ 24 + t * w + 3, kTabY0, 24 + (t + 1) * w - 3, kTabY1 }; }
+static const int kSX = 160, kCW = UI_W - kSX;   // le menu lateral occupe kSX pixels ; le contenu est dessine en coordonnees 0..kCW
+static const int kTop = 182, kBot = UI_H - 154, kRowH = 54, kSlideH = 60, kSubH = 40, kRstH = 70, kBtnRowH = 58, kLiveH = 66, kPresetH = 58;
+static const int kIR = kCW - 40, kRx = kCW - 54;   // bord droit des cartes / des controles (la barre de defilement est a droite)
+static bool HasDefaults();
+static RECT CloseRect() { return RECT{ HasDefaults() ? kSX + 402 : kSX + 16, UI_H - 70, UI_W - 24, UI_H - 14 }; }
 
 // Liste affichee de l'onglet courant : en-tete de section, ligne de reglage, note (sections XYZ).
-enum { IT_HDR, IT_ROW, IT_NOTE, IT_TEX, IT_NEWS, IT_CTL, IT_CTLH, IT_CALIB, IT_SUB, IT_CHEAT };
-struct Item { int type, idx; };
-static Item g_items[64]; static int g_nItems = 0, g_scroll = 0;
-static int g_y[64]; static int g_nShown = 0;   // positions des elements affiches (depuis g_scroll)
+enum { IT_HDR, IT_ROW, IT_NOTE, IT_TEX, IT_NEWS, IT_CTL, IT_CTLH, IT_CALIB, IT_SUB, IT_BTN, IT_LINK, IT_ADV, IT_BACK, IT_MSG, IT_LIVE, IT_PRESET };
+struct Item { int type, idx; const char* txt; };
+static Item g_items[128]; static int g_nItems = 0, g_scroll = 0;
+static int g_y[128]; static int g_nShown = 0;   // positions des elements affiches (depuis g_scroll)
 static const int kTexH = 196;
-static const int kCtlH = 84, kCtlHdrH = 56, kCalH = 150;
+static const int kCtlH = 98, kCtlHdrH = 56, kCalH = 150;
 static int ItemH(const Item& it) {
   switch (it.type) {
-  case IT_NEWS: return kBot - kTop; case IT_CTL: return kCtlH; case IT_CALIB: case IT_CHEAT: return kCalH; case IT_CTLH: return kCtlHdrH;
+  case IT_NEWS: return kBot - kTop; case IT_CTL: return kCtlH; case IT_CALIB: return kCalH; case IT_BTN: case IT_LINK: case IT_ADV: case IT_BACK: return kBtnRowH; case IT_LIVE: return kLiveH; case IT_PRESET: return kPresetH; case IT_CTLH: return kCtlHdrH;
   case IT_NOTE: return kRstH; case IT_TEX: return kTexH; case IT_SUB: return kSubH;
   case IT_ROW: return g_rows[it.idx].toggle ? kRowH : kSlideH;
   default: return kRowH;
@@ -270,8 +324,9 @@ static const Ctl kCtl[] = {
   { L"Stick droit haut", L"Sauter, ou se relever quand on est accroupi." },
   { L"Stick droit bas", L"S'accroupir (reste actif jusqu'à un appui haut)." },
   { nullptr, L"Actions" },
-  { L"Gâchette droite", L"Attaquer ; avec l'arc : encocher et tendre la corde, relâcher pour tirer. Sans arme ni sort : sert à fermer l'index." },
-  { L"Gâchette gauche", L"Parer, ou tir secondaire d'un sort." },
+  { L"Gâchette droite", L"Attaquer ; avec l'arc : tendre la corde, relâcher pour tirer. Mains vides : ferme l'index." },
+  { L"Gâchette gauche", L"Parer avec une arme de mêlée, ou tir secondaire d'un sort." },
+  { L"Grip gauche armé", L"Parer avec une arme de mêlée. Si un objet est encadré quand on serre, l'utilise à la place." },
   { L"Sorts", L"La gâchette droite lance le sort, qui part de la main droite. Télékinésie : visez avec la main droite, grip droit pour prendre ; gâchette gauche pour poser." },
   { L"Grip (main libre)", L"Utiliser, ramasser ou parler : le « Grip » indique la main libre à utiliser (les deux, gauche, droite). Les deux mains prises : rangez une arme." },
   { L"Grip droit armé", L"Avec une arme de mêlée, il autorise les coups : grip + geste = attaque, grip + gâchette = attaque lourde." },
@@ -283,7 +338,7 @@ static const Ctl kCtl[] = {
   { L"Clic stick droit", L"Appui bref : change la main de visée. Appui long : roue d'objets, la main droite choisit la case, on relâche pour valider." },
   { nullptr, L"Épée (si les gestes sont activés)" },
   { L"Coup", L"Maintenir le grip droit, puis geste rapide de la main droite (la direction du geste choisit le type de coup)."},
-  { L"Parade", L"Épée en travers devant soi." },
+  { L"Parade", L"Grip gauche, ou épée en travers devant soi." },
   { L"Attaque lourde", L"Maintenir le grip droit et la gâchette droite : la barre se remplit sur la lame. Frapper d'un geste (ou relâcher) pour lancer le coup." },
   { nullptr, L"Arc" },
   { L"Tenir l'arc", L"Arc dans la main gauche ; la main droite va chercher la flèche." },
@@ -296,26 +351,42 @@ static const Ctl kCtl[] = {
 static const int N_CTL = sizeof kCtl / sizeof kCtl[0];
 static void BuildItems() {
   g_nItems = 0;
-  if (g_tab == 0) { g_items[g_nItems++] = { IT_NEWS, 0 }; return; }
-  if (g_tab == 5) { for (int i = 0; i < N_CTL && g_nItems < 63; ++i) g_items[g_nItems++] = { kCtl[i].key ? IT_CTL : IT_CTLH, i }; return; }
-  g_items[g_nItems++] = { IT_ROW, ADV };
-  if (g_tab == 2) g_items[g_nItems++] = { IT_CALIB, 0 };
-  if (g_tab == 4 && g_rows[ADV].val > 0.5f) { g_items[g_nItems++] = { IT_CHEAT, 1 }; g_items[g_nItems++] = { IT_CHEAT, 0 }; }
-  auto visible = [](const GSeg& S) { for (int i = 0; i < S.count; ++i) if (Shown(S.first + i)) return true; return false; };
-  for (int g = 0; g < N_GROUPS; ++g) {
-    if (g_groups[g].tab != g_tab) continue;
-    bool any = g_groups[g].tex; for (int q = 0; q < g_groups[g].nseg; ++q) any = any || visible(g_groups[g].seg[q]);
-    if (!any || g_nItems >= 63) continue;
-    g_items[g_nItems++] = { IT_HDR, g };
-    if (g_openGrp[g_tab] != g) continue;
-    for (int q = 0; q < g_groups[g].nseg; ++q) {
-      const GSeg& S = g_groups[g].seg[q];
-      if (!visible(S)) continue;
-      if (S.sub && g_nItems < 62) g_items[g_nItems++] = { IT_SUB, g * 4 + q };
-      for (int i = 0; i < S.count && g_nItems < 62; ++i) if (Shown(S.first + i)) g_items[g_nItems++] = { IT_ROW, S.first + i };
-      if (S.rst && g_nItems < 62) g_items[g_nItems++] = { IT_NOTE, g * 4 + q };
+  auto push = [](int type, int idx, const char* txt = nullptr) { if (g_nItems < 127) g_items[g_nItems++] = { type, idx, txt }; };
+  if (g_tab == PG_NEWS) { push(IT_NEWS, 0); return; }
+  if (g_tab >= N_MAIN) {
+    push(IT_BACK, 0);
+    if (g_tab == PG_CTL) { for (int i = 0; i < N_CTL; ++i) push(kCtl[i].key ? IT_CTL : IT_CTLH, i); return; }
+    int gr[16]; const int n = SubGroups(g_tab, gr);
+    if (!n) push(IT_MSG, 0, "Prends une arme en main, puis rouvre cette page.");
+    for (int k = 0; k < n; ++k) {
+      const int g = gr[k];
+      push(IT_HDR, g);
+      if (g_openGrp[g_tab] != g) continue;
+      for (int q = 0; q < g_groups[g].nseg; ++q) {
+        const GSeg& S = g_groups[g].seg[q];
+        if (S.sub) push(IT_SUB, g * 4 + q);
+        for (int i = 0; i < S.count; ++i) push(IT_ROW, S.first + i);
+        if (S.rst) push(IT_NOTE, g * 4 + q);
+      }
     }
-    if (g_groups[g].tex) g_items[g_nItems++] = { IT_TEX, g };
+    return;
+  }
+  const PageDef& P = kPages[g_tab];
+  for (int i = 0; i < P.n; ++i) {
+    const Ent& e = P.e[i];
+    switch (e.type) {
+    case E_ROW: push(IT_ROW, e.a, e.txt); break;
+    case E_SUB: push(IT_SUB, -1, e.txt); break;
+    case E_LINK: push(IT_LINK, e.a, e.txt); break;
+    case E_ADV: push(IT_ADV, 0, e.txt); if (!g_advOpen[g_tab]) return; break;
+    case E_BENCH: push(IT_BTN, 1, "Mesurer les performances"); break;
+    case E_CHEAT: push(IT_BTN, 0, "Ajouter 10 points de compétence"); break;
+    case E_RESETALL: push(IT_BTN, 2, "Remettre tous les réglages d'origine"); break;
+    case E_CALIB: push(IT_CALIB, 0); break;
+    case E_TEX: push(IT_TEX, 0); break;
+    case E_LIVE: push(IT_LIVE, 0); break;
+    case E_PRESET: push(IT_PRESET, 0); break;
+    }
   }
 }
 static int MaxScroll() {
@@ -330,7 +401,7 @@ static void Layout() {
   for (int k = g_scroll; k < g_nItems; ++k) { int h = ItemH(g_items[k]); if (y + h > kBot) break; g_y[g_nShown++] = y; y += h; }
 }
 static int CumBefore(int k) { int h = 0; for (int i = 0; i < k && i < g_nItems; ++i) h += ItemH(g_items[i]); return h; }
-static RECT SbRect() { return RECT{ UI_W - 32, kTop, UI_W - 20, kBot }; }
+static RECT SbRect() { return RECT{ kCW - 32, kTop, kCW - 20, kBot }; }
 // poignee de la barre de defilement : retourne faux si tout tient a l'ecran
 static bool SbGeom(int* ty, int* th) {
   int mx = MaxScroll(); if (mx <= 0) return false;
@@ -339,25 +410,31 @@ static bool SbGeom(int* ty, int* th) {
   *th = t; *ty = kTop + (trackH - t) * CumBefore(g_scroll) / maxOff; return true;
 }
 static int g_dragRow = -1; static bool g_sbDrag = false, g_pTrig = false;
-static RECT MinusRect(int y) { return RECT{ 44, y + 44, 100, y + kSlideH - 6 }; }
-static RECT PlusRect(int y) { return RECT{ kRx - 56, y + 44, kRx, y + kSlideH - 6 }; }
-static RECT TrackRect(int y) { return RECT{ 118, y + 60, kRx - 74, y + 70 }; }
-static RECT SliderHit(int y) { return RECT{ 108, y + 42, kRx - 64, y + kSlideH - 4 }; }
-static RECT ToggleRect(int y) { return RECT{ kRx - 136, y + 10, kRx, y + kRowH - 10 }; }
+// curseur compact : [<] valeur + jauge [>]
+static RECT MinusRect(int y) { return RECT{ kRx - 214, y + 8, kRx - 164, y + kSlideH - 8 }; }
+static RECT PlusRect(int y) { return RECT{ kRx - 50, y + 8, kRx, y + kSlideH - 8 }; }
+static RECT TrackRect(int y) { return RECT{ kRx - 154, y + kSlideH - 15, kRx - 60, y + kSlideH - 9 }; }
+static RECT SliderHit(int y) { return RECT{ kRx - 160, y + kSlideH - 24, kRx - 54, y + kSlideH - 1 }; }
+static RECT ToggleRect(int y) { return RECT{ kRx - 116, y + 10, kRx, y + kRowH - 10 }; }
 static RECT ResetRect(int y) { return RECT{ kRx - 230, y + 12, kRx, y + kRstH - 8 }; }
 static RECT DefRect(int y) { return RECT{ kRx - 412, y + 12, kRx - 242, y + kRstH - 8 }; }
 static RECT TexInstRect(int y) { return RECT{ 40, y + kTexH - 74, 440, y + kTexH - 12 }; }
-static RECT NewsGoRect(int y) { return RECT{ 40, y + 250, UI_W - 40, y + 312 }; }
-static RECT NewsWebRect(int y) { return RECT{ 40, y + 322, UI_W - 40, y + 384 }; }
-static RECT CalBtnRect(int y) { return RECT{ 40, y + 80, UI_W - 40, y + 140 }; }
-static RECT NewsDevRect(int y) { return RECT{ 40, y + 584, UI_W - 40, y + 646 }; }
+static RECT NewsGoRect(int y) { return RECT{ 40, y + 250, kCW - 40, y + 312 }; }
+static RECT NewsWebRect(int y) { return RECT{ 40, y + 322, kCW - 40, y + 384 }; }
+static RECT CalBtnRect(int y) { return RECT{ 40, y + 80, kIR - 24, y + 138 }; }
+static RECT NewsDevRect(int y) { return RECT{ 40, y + 584, kCW - 40, y + 646 }; }
 static const wchar_t* kDevUrl = L"https://github.com/Jessy-JNKZ/Jessy-JNKZ";
 static const wchar_t* kNexusUrl = L"https://www.nexusmods.com/darkmessiahofmightandmagic/mods/60?tab=description";
-static RECT TexOnRect(int y) { return RECT{ 460, y + kTexH - 74, UI_W - 40, y + kTexH - 12 }; }
+static RECT TexOnRect(int y) { return RECT{ 460, y + kTexH - 74, kCW - 40, y + kTexH - 12 }; }
+static RECT WideBtnRect(int y) { return RECT{ 24, y + 5, kIR - 8, y + kBtnRowH - 5 }; }
+static RECT PresetRect(int y, int i) { const int w = (kIR - 40) / 4; return RECT{ 24 + i * w, y + 4, 24 + (i + 1) * w - 6, y + kPresetH - 8 }; }
+static RECT SideRect(int t) { const int h = (UI_H - 90 - kTop) / N_MAIN; return RECT{ 16, kTop + t * h, 164, kTop + (t + 1) * h - 6 }; }
+static bool HasDefaults() { return g_tab >= PG_GFX && g_tab <= PG_CHAR; }
+static RECT DefPageRect() { return RECT{ kSX + 16, UI_H - 70, kSX + 390, UI_H - 14 }; }
 static bool In(const RECT& r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
 // Cible pointee : genre + parametres
-enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB, K_CHEAT, K_DEFAULT };
+enum { K_NONE, K_OPENBTN, K_CLOSE, K_TAB, K_HDR, K_ROW, K_RESET, K_TEXINST, K_TEXON, K_NEWSGO, K_NEWSWEB, K_NEWSDEV, K_CALIB, K_SB, K_CHEAT, K_DEFAULT, K_LINK, K_BACK, K_ADV, K_PRESET, K_PAGEDEF, K_RESETALL };
 struct Hit { int k = K_NONE, a = -1, b = -1; bool operator==(const Hit& o) const { return k == o.k && a == o.a && b == o.b; } };
 static Hit g_hover;
 
@@ -377,6 +454,7 @@ static void Apply() {
   Bridge_SetInventoryBackOn(g_rows[INVBACK].val > 0.5f);
   Bridge_SetGameBars(g_rows[HUDGAME].val > 0.5f);
   View_SetHideAim(g_rows[HUDAIM].val < 0.5f);
+  View_SetCineFlat(g_rows[CINEFLAT].val > 0.5f);
   Xr_SetPointScale(g_rows[PSCALE].val);
   Xr_SetHudCurved(g_rows[CURVED].val > 0.5f);
   Xr_SetMenuLayout(g_rows[MENUDIST].val, g_rows[MENUW].val, false);   // menus et inventaire : toujours plats
@@ -428,6 +506,76 @@ static void Apply() {
   { const Row* r = &g_rows[WRIST0]; Xr_SetWristLayout(r[0].val, r[1].val, r[2].val, r[3].val, r[4].val, r[5].val, r[6].val); }
 }
 
+// Prereglages graphiques : seuls l'upscaling et son agrandissement changent (la resolution demande une relance).
+static int CurrentPreset() {
+  const bool on = g_rows[FSR0].val > 0.5f; const float s = g_rows[FSR0 + 1].val;
+  if (GetPrivateProfileIntW(L"UiPreset", L"Active", 0, g_ini.c_str()) == 0) return 3;
+  if (!on) return 2;
+  if (fabsf(s - 1.7f) < 0.01f) return 0;
+  if (fabsf(s - 1.3f) < 0.01f) return 1;
+  return 3;
+}
+static void SetPreset(int p) {
+  wchar_t b[32];
+  if (p == 3 && CurrentPreset() == 3) return;   // deja sur ses propres reglages
+  if (CurrentPreset() == 3 && p != 3) {   // on garde les reglages personnels pour y revenir
+    swprintf_s(b, L"%g", g_rows[FSR0].val); WritePrivateProfileStringW(L"UiPreset", L"Fsr", b, g_ini.c_str());
+    swprintf_s(b, L"%g", g_rows[FSR0 + 1].val); WritePrivateProfileStringW(L"UiPreset", L"Scale", b, g_ini.c_str());
+  }
+  if (p == 3) {
+    GetPrivateProfileStringW(L"UiPreset", L"Fsr", L"", b, 32, g_ini.c_str()); if (b[0]) g_rows[FSR0].val = (float)_wtof(b);
+    GetPrivateProfileStringW(L"UiPreset", L"Scale", L"", b, 32, g_ini.c_str()); if (b[0]) g_rows[FSR0 + 1].val = (float)_wtof(b);
+  } else {
+    g_rows[FSR0].val = p == 2 ? 0.f : 1.f;
+    if (p != 2) g_rows[FSR0 + 1].val = p == 0 ? 1.7f : 1.3f;
+  }
+  WritePrivateProfileStringW(L"UiPreset", L"Active", p == 3 ? L"0" : L"1", g_ini.c_str());
+  Save(FSR0); Save(FSR0 + 1); Apply();
+  Log("UI: prereglage graphique %d (FSR %g, x%g)", p, g_rows[FSR0].val, g_rows[FSR0 + 1].val);
+}
+// page : une categorie (ses reglages, avances compris) ; -1 : tout. L'ancien fichier est copie a cote avant.
+static void RestoreDefaults(int page) {
+  CopyFileW(g_ini.c_str(), (g_ini + L".avant").c_str(), FALSE);
+  if (page < 0) { for (int i = 0; i < N_ROWS; ++i) { g_rows[i].val = g_def[i]; Save(i); } }
+  else for (int i = 0; i < kPages[page].n; ++i) if (kPages[page].e[i].type == E_ROW) { const int r = kPages[page].e[i].a; g_rows[r].val = g_def[r]; Save(r); }
+  Apply();
+  Log("UI: valeurs d'origine (page %d) ; copie dans .avant", page);
+}
+// phrase d'aide sous la page
+static std::wstring HelpText() {
+  if (g_hover.k == K_ROW && g_hover.a >= 0) {
+    const int r = g_hover.a;
+    struct H { int row; const wchar_t* txt; };
+    static const H k[] = {
+      { HFOV, L"Largeur de vue calculée par le jeu." }, { FXAA, L"Adoucit les bords en escalier, au prix d'un léger flou." }, { FXSTR, L"Intensité de l'anticrénelage." }, { FXTHR, L"Plus bas : davantage de bords sont adoucis." }, { FXSHARP, L"Redonne du détail après l'anticrénelage." },
+      { FILT0, L"Sols et murs plus nets au loin. Coût faible." }, { FILT0 + 1, L"Plus négatif : textures lointaines plus nettes, mais qui scintillent." },
+      { FSR0, L"Plus fluide : le jeu calcule une image plus petite, puis agrandie." }, { FSR0 + 1, L"Plus haut : plus fluide, image un peu moins nette." }, { FSR0 + 2, L"Redonne du détail après l'agrandissement." }, { FSR0 + 3, L"Calcule l'image à la forme de chaque œil du casque." }, { FSR0 + 4, L"Plus haut : image plus nette, moins d'images par seconde. Demande de relancer le jeu." },
+      { FPS0, L"Compteur en haut à droite, dans le casque." }, { FASTWATER, L"Retire les reflets de l'eau : gros gain en extérieur." }, { CINEFLAT, L"Les scènes du jeu s'affichent sur un écran plat, plus fluide." },
+      { HUDDIST, L"Distance du HUD devant tes yeux." }, { HUDW, L"Taille du HUD." }, { CURVED, L"HUD courbé autour de toi." }, { HUDOPA, L"Transparence du HUD." }, { HUDBRI, L"Luminosité du HUD." }, { HUDFIX, L"Corrige les couleurs du HUD." }, { PSCALE, L"Agrandit le HUD quand tu pointes dessus." },
+      { HUDGAME, L"Affiche aussi les barres d'origine du jeu." }, { HUDAIM, L"Réticule au centre et cadre autour des objets." }, { WEAPHELP, L"Rappelle en bas à droite les touches de l'arme tenue." }, { INVBACK, L"Inventaire plus lisible : cases redessinées." },
+      { MENUDIST, L"Distance des menus." }, { MENUW, L"Taille des menus." }, { MENUFIX, L"Place le menu de départ selon le casque Meta." }, { WGT0 + 5, L"Le curseur ne bouge plus au moment du clic." },
+      { FEEL0, L"Force des vibrations des manettes." }, { FEEL0 + 1, L"Prévient quand la vie ou la mana baissent." }, { FEEL0 + 2, L"Seuil de l'alerte de vie." }, { FEEL0 + 3, L"Seuil de l'alerte de mana." },
+      { SWING0, L"Attaquer en bougeant l'arme. Les touches restent actives." }, { SWING0 + 1, L"Vitesse de la main à partir de laquelle un coup part." }, { SWING0 + 2, L"Grip droit + gâchette pour charger un coup." }, { SWING0 + 3, L"Parer en mettant l'épée en travers ou le bouclier devant toi." }, { SWING0 + 4, L"Durée pour remplir la charge." }, { SWING0 + 5, L"La manette vibre pendant la charge." }, { SWING0 + 6, L"Affiche aussi la barre de charge du HUD." },
+      { BLD0, L"La charge s'affiche sur la lame." }, { BLD0 + 1, L"Le sens du geste choisit le type de coup." }, { BLD0 + 9, L"Joue toute l'animation du jeu pour l'attaque lourde." }, { SHPAR, L"Jusqu'où descendre le bouclier en gardant la parade." },
+      { BOWFX0, L"La manette vibre quand la corde se tend." }, { BOWFX0 + 1, L"Durée pour tendre la corde à fond." }, { BOWFX0 + 2, L"Jauge de charge de l'arc." }, { NOCKANIM, L"La main encoche la flèche avec l'animation du jeu." },
+      { COMF0, L"Tourner en continu au lieu de crans." }, { SNAP, L"Angle de chaque cran de rotation." }, { COMF0 + 1, L"Vitesse de la rotation fluide." }, { COMF0 + 2, L"Assombrit les bords quand tu te déplaces." }, { COMF0 + 3, L"Noirceur de la vignette." }, { COMF0 + 4, L"Largeur de la zone assombrie." },
+      { ROOM, L"Le personnage te suit quand tu marches dans la pièce." }, { ROOM + 1, L"Distance avant que le corps te suive." }, { HEADBOB, L"La vue bouge au rythme des pas." },
+      { ADAPT, L"Ajuste la hauteur du personnage à ta taille." }, { FING0, L"Les doigts suivent le grip et la gâchette, mains vides." }, { FING0 + 1, L"Si les doigts plient à l'envers." }, { FING0 + 2, L"Ampleur du mouvement des doigts." }, { WGT0, L"Lisse les tremblements des mains." },
+      { ARM0, L"Allonge ou raccourcit les bras du personnage." }, { SHOULD, L"Hauteur des épaules par rapport aux yeux." }, { EYEOFF, L"Taille du modèle du personnage." }, { WBACK, L"Recule les épaules quand une arme est tenue." }, { SPELLB, L"Recule le corps quand tu lances un sort à l'arrêt." }, { HIDEARMS, L"Cache les bras du modèle de l'arme." } };
+    for (const H& h : k) if (h.row == r) return h.txt;
+    return g_rows[r].toggle ? L"Appuie pour activer ou désactiver." : L"‹ et › changent la valeur ; tu peux aussi glisser sur la jauge.";
+  }
+  switch (g_hover.k) {
+  case K_PRESET: return g_hover.a == 0 ? L"Fluide : FSR ×1,7. Ta résolution ne change pas." : g_hover.a == 1 ? L"Équilibré : FSR ×1,3. Ta résolution ne change pas." : g_hover.a == 2 ? L"Net : sans FSR, le plus exigeant. Ta résolution ne change pas." : L"Revient à tes propres réglages FSR.";
+  case K_LINK: return L"Ouvre la page de réglages fins.";
+  case K_ADV: return L"Réglages rarement utiles.";
+  case K_PAGEDEF: return L"Remet les réglages de cette page à leurs valeurs d'origine (deux appuis).";
+  case K_RESETALL: return L"Remet TOUS les réglages, mains et armes comprises (deux appuis). Une copie est gardée.";
+  case K_CHEAT: return g_hover.a == 1 ? L"Ferme le menu et reste immobile 30 s : forte vibration à la fin." : L"En jeu, puis dépense-les dans la fiche du personnage.";
+  default: return L"Pointe un réglage pour lire à quoi il sert. Le point bleu marque une valeur modifiée.";
+  }
+}
+
 void Ui_Init(const wchar_t* iniPath) {
   g_ini = iniPath;
   Tex_Init(iniPath);
@@ -470,16 +618,22 @@ static Hit HitTest(float u, float v) {
   Hit h;
   if (v < 0.f) return h;
   if (!Ui_IsOpen()) { if (u >= 0.f && u < 1.f && v < 1.f) h.k = K_OPENBTN; return h; }   // bouton replie
-  int x = (int)(u * UI_W), y = (int)(v * UI_H);
+  int x = (int)(u * UI_W); const int y = (int)(v * UI_H);
   if (!g_allowed && In(CloseRect(), x, y)) { h.k = K_CLOSE; return h; }
-  for (int t = 0; t < N_TABS; ++t) if (In(TabRect(t), x, y)) { h.k = K_TAB; h.a = t; return h; }
+  if (HasDefaults() && In(DefPageRect(), x, y)) { h.k = K_PAGEDEF; return h; }
+  for (int t = 0; t < N_MAIN; ++t) if (In(SideRect(t), x, y)) { h.k = K_TAB; h.a = t; return h; }
+  x -= kSX;   // la suite est en coordonnees du contenu
   Layout();
   { int ty, th; RECT sb = SbRect(); sb.left -= 10; sb.right += 6; if (SbGeom(&ty, &th) && In(sb, x, y)) { h.k = K_SB; return h; } }
   for (int s = 0; s < g_nShown; ++s) {
     const Item& it = g_items[g_scroll + s]; int yy = g_y[s];
     if (it.type == IT_NEWS) { if (In(NewsGoRect(yy), x, y)) { h.k = K_NEWSGO; return h; } if (In(NewsWebRect(yy), x, y)) { h.k = K_NEWSWEB; return h; } if (In(NewsDevRect(yy), x, y)) { h.k = K_NEWSDEV; return h; } }
     else if (it.type == IT_CALIB) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CALIB; return h; } }
-    else if (it.type == IT_CHEAT) { if (In(CalBtnRect(yy), x, y)) { h.k = K_CHEAT; h.a = it.idx; return h; } }
+    else if (it.type == IT_BTN) { if (In(WideBtnRect(yy), x, y)) { h.k = it.idx == 2 ? K_RESETALL : K_CHEAT; h.a = it.idx; return h; } }
+    else if (it.type == IT_LINK) { if (In(WideBtnRect(yy), x, y)) { h.k = K_LINK; h.a = it.idx; return h; } }
+    else if (it.type == IT_BACK) { if (In(RECT{ 24, yy + 4, 220, yy + kBtnRowH - 4 }, x, y)) { h.k = K_BACK; return h; } }
+    else if (it.type == IT_ADV) { if (In(WideBtnRect(yy), x, y)) { h.k = K_ADV; return h; } }
+    else if (it.type == IT_PRESET) { for (int i = 0; i < 4; ++i) if (In(PresetRect(yy, i), x, y)) { h.k = K_PRESET; h.a = i; return h; } }
     else if (it.type == IT_HDR) { if (In(RECT{ 16, yy + 3, kIR, yy + kRowH - 3 }, x, y)) { h.k = K_HDR; h.a = it.idx; return h; } }
     else if (it.type == IT_NOTE) { if (In(ResetRect(yy), x, y)) { h.k = K_RESET; h.a = it.idx; return h; } if (In(DefRect(yy), x, y)) { h.k = K_DEFAULT; h.a = it.idx; return h; } }
     else if (it.type == IT_TEX) {
@@ -487,12 +641,11 @@ static Hit HitTest(float u, float v) {
       if (In(TexOnRect(yy), x, y)) { h.k = K_TEXON; return h; }
     }
     else if (it.type == IT_ROW) {
-      if (g_rows[it.idx].toggle) { RECT r{ 44, yy, kRx, yy + kToggleH }; if (In(r, x, y)) { h.k = K_ROW; h.a = it.idx; h.b = 2; return h; } }
-      else {
-        if (In(MinusRect(yy), x, y)) { h.k = K_ROW; h.a = it.idx; h.b = 0; return h; }
-        if (In(PlusRect(yy), x, y)) { h.k = K_ROW; h.a = it.idx; h.b = 1; return h; }
-        if (In(SliderHit(yy), x, y)) { h.k = K_ROW; h.a = it.idx; h.b = 3; return h; }
-      }
+      if (!In(RECT{ 20, yy, kRx + 6, yy + ItemH(it) }, x, y)) continue;
+      h.k = K_ROW; h.a = it.idx;
+      if (g_rows[it.idx].toggle) h.b = 2;   // toute la ligne bascule
+      else h.b = In(MinusRect(yy), x, y) ? 0 : In(PlusRect(yy), x, y) ? 1 : In(SliderHit(yy), x, y) ? 3 : 4;   // 4 : survol seul (aide)
+      return h;
     }
   }
   return h;
@@ -512,12 +665,20 @@ void Ui_Click(float u, float v) {
   switch (h.k) {
   case K_OPENBTN: g_open = true; g_dirty = true; return;
   case K_CLOSE: if (g_allowed) g_open = false; else g_force = false; g_dirty = true; return;
-  case K_TAB: if (g_tab != h.a) { g_tab = h.a; g_scroll = 0; g_dirty = true; } return;
+  case K_TAB: if (g_tab != h.a) { g_tab = h.a; g_scroll = 0; g_confirm = -1; g_dirty = true; } return;
+  case K_LINK: g_tab = h.a; g_scroll = 0; { int gr[16]; g_openGrp[g_tab] = SubGroups(g_tab, gr) ? gr[0] : -1; } g_dirty = true; return;
+  case K_BACK: g_tab = Parent(g_tab); g_scroll = 0; g_dirty = true; return;
+  case K_ADV: g_advOpen[g_tab] = !g_advOpen[g_tab]; g_dirty = true; return;
+  case K_PRESET: SetPreset(h.a); g_dirty = true; return;
+  case K_PAGEDEF: case K_RESETALL: {
+    const int key = h.k == K_RESETALL ? 100 : g_tab;
+    if (g_confirm != key || GetTickCount() - g_confirmAt > 4000) { g_confirm = key; g_confirmAt = GetTickCount(); g_dirty = true; return; }   // deux appuis
+    g_confirm = -1; RestoreDefaults(h.k == K_RESETALL ? -1 : g_tab); g_dirty = true; return; }
   case K_HDR: g_openGrp[g_tab] = g_openGrp[g_tab] == h.a ? -1 : h.a; g_dirty = true;
     { Layout(); for (int k = 0; k < g_nItems; ++k) if (g_items[k].type == IT_HDR && g_items[k].idx == h.a) { if (k < g_scroll) g_scroll = k; break; } }
     return;
-  case K_NEWSGO: g_tab = 1; g_openGrp[1] = GRP_TEX; g_scroll = 0; g_dirty = true;
-    { Layout(); for (int k = 0; k < g_nItems; ++k) if (g_items[k].type == IT_HDR && g_items[k].idx == GRP_TEX) { g_scroll = k; break; } }
+  case K_NEWSGO: g_tab = PG_GFX; g_scroll = 0; g_dirty = true;
+    { Layout(); for (int k = 0; k < g_nItems; ++k) if (g_items[k].type == IT_TEX) { g_scroll = k > 0 ? k - 1 : 0; break; } }
     return;
   case K_CHEAT: if (h.a == 1) Input_StartBench(); else Input_CheatSkillPoints(10); g_dirty = true; return;
   case K_CALIB: g_calReq = true; Log("UI: calibrage des bras demande"); return;
@@ -552,7 +713,7 @@ void Ui_Click(float u, float v) {
 // Curseur : glisser le long de la piste ; barre de defilement : glisser la poignee. Appele a chaque image avec l'etat de la gachette.
 static void SetFromU(int row, float u) {
   Row& R = g_rows[row]; RECT tr = TrackRect(0);
-  float t = (u * UI_W - tr.left) / (float)(tr.right - tr.left); t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
+  float t = (u * UI_W - kSX - tr.left) / (float)(tr.right - tr.left); t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
   float v = Clamp(roundf((R.mn + t * (R.mx - R.mn)) / R.step) * R.step, R.mn, R.mx);
   if (fabsf(v) < 1e-4f) v = 0.f;
   if (v != R.val) { R.val = v; Apply(); g_dirty = true; }
@@ -578,8 +739,11 @@ void Ui_Pointer(float u, float v, bool trig) {
   else if (g_sbDrag && v >= 0.f) SbSet(v);
 }
 
+static std::wstring Wide(const char* s) {   // les libelles du source sont en UTF-8
+  wchar_t b[256]; b[0] = 0; MultiByteToWideChar(CP_UTF8, 0, s, -1, b, 256); b[255] = 0; return b;
+}
 static void Txt(HDC dc, const char* s, RECT r, UINT fmt, COLORREF col) {
-  SetTextColor(dc, col); DrawTextA(dc, s, -1, &r, fmt | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+  SetTextColor(dc, col); DrawTextW(dc, Wide(s).c_str(), -1, &r, fmt | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
 }
 // texte grave : ombre portee sombre puis lettres (style des titres de l'inventaire)
 static void TxtW(HDC dc, const wchar_t* s, RECT r, UINT fmt, COLORREF col, int sh = 2) {
@@ -621,6 +785,7 @@ static void Circle(HDC dc, int cx, int cy, int r, COLORREF fill, COLORREF edge, 
 bool Ui_Render(UINT32* px) {
   using namespace theme;
   { static unsigned texSeq = 0; unsigned s = Tex_Seq(); if (s != texSeq) { texSeq = s; g_dirty = true; } }   // etat du pack de textures
+  { static DWORD tick = 0; const DWORD n = GetTickCount(); if (Ui_IsOpen() && n - tick >= 500) { tick = n; if (g_tab == PG_GFX) g_dirty = true; if (g_confirm >= 0 && n - g_confirmAt > 4000) { g_confirm = -1; g_dirty = true; } } }
   if (!g_dirty) return false;
   g_dirty = false;
   static HDC dc = nullptr; static HBITMAP bmp = nullptr; static void* bits = nullptr; static HFONT fL = nullptr, fT = nullptr, fH = nullptr, fS = nullptr, fM = nullptr;
@@ -648,13 +813,16 @@ bool Ui_Render(UINT32* px) {
   BraidGdi(dc, 24, 154, UI_W - 24, 170);   // bande tressee sous le titre
   SelectObject(dc, fT); Logo_Draw(dc, UI_W / 2 - 48, 8, 96);   // emblem du mod en entete
   TxtW(dc, L"RÉGLAGES VR", RECT{28, 104, UI_W - 24, 150}, DT_CENTER, cHi, 3);
-  SelectObject(dc, fL);
-  for (int t = 0; t < N_TABS; ++t) {   // onglets
-    RECT r = TabRect(t); bool sel = t == g_tab, h = g_hover.k == K_TAB && g_hover.a == t;
-    Button(dc, r, h, sel); if (sel) Box(dc, RECT{ r.left + 8, r.bottom - 7, r.right - 8, r.bottom - 4 }, Ref(CYAN_HI));
-    SelectObject(dc, fM); Txt(dc, kTabs[t], r, DT_CENTER, sel ? cHi : cText); SelectObject(dc, fL);
-  }
   Layout();
+  for (int t = 0; t < N_MAIN; ++t) {   // menu lateral : icone et nom
+    RECT r = SideRect(t); const bool sel = t == Parent(g_tab), h = g_hover.k == K_TAB && g_hover.a == t;
+    Button(dc, r, h, sel); if (sel) Box(dc, RECT{ r.left + 10, r.bottom - 8, r.right - 10, r.bottom - 5 }, Ref(CYAN_HI));
+    const int rh = r.bottom - r.top, is = rh - 46 > 72 ? 72 : rh - 46;
+    Icon_Draw(dc, t, (r.left + r.right - is) / 2, r.top + (rh - is - 30) / 2, is);
+    SelectObject(dc, fM); Txt(dc, kTabs[t], RECT{ r.left, r.bottom - 42, r.right, r.bottom - 10 }, DT_CENTER, sel ? cHi : cText);
+  }
+  SelectObject(dc, fL);
+  SetViewportOrgEx(dc, kSX, 0, nullptr);
   { int ty, th; if (SbGeom(&ty, &th)) {   // barre de defilement : piste + poignee
       RECT sb = SbRect(); RRect(dc, sb, 12, Ref(CELL), Ref(SILVER_LO), 1);
       bool hv = g_hover.k == K_SB || g_sbDrag; RECT tb{ sb.left + 2, ty + 1, sb.right - 2, ty + th - 1 };
@@ -666,57 +834,48 @@ bool Ui_Render(UINT32* px) {
     if (it.type == IT_NEWS) {   // annonces du mod
       RECT r{ 16, y + 6, kIR, y + 62 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
-      SelectObject(dc, fH); Txt(dc, "Textures HD disponibles", RECT{ 36, y + 6, UI_W - 30, y + 62 }, DT_LEFT, cHi);
-      RECT nr{ 40, y + 76, UI_W - 40, y + 240 };
+      SelectObject(dc, fH); Txt(dc, "Textures HD disponibles", RECT{ 36, y + 6, kCW - 30, y + 62 }, DT_LEFT, cHi);
+      RECT nr{ 40, y + 76, kCW - 40, y + 240 };
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT));
-      DrawTextW(dc, L"Le pack optionnel « Dark Messiah Enhanced » (textures HD) peut être installé. Déposez ses 4 zips, sans les décompresser, dans _mods\\dark_messiah_vr\\textures_hd, puis lancez l'installation depuis la section « Textures HD » de l'onglet Affichage. Vous pourrez l'activer ou le désactiver à tout moment.", -1, &nr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+      DrawTextW(dc, L"Le pack optionnel « Dark Messiah Enhanced » (textures HD) peut être installé. Déposez ses 4 zips, sans les décompresser, dans _mods\\dark_messiah_vr\\textures_hd, puis lancez l'installation depuis la page « Graphismes ». Vous pourrez l'activer ou le désactiver à tout moment.", -1, &nr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
       RECT rb = NewsGoRect(y); bool h = g_hover.k == K_NEWSGO;
       Button(dc, rb, h); SelectObject(dc, fL);
       TxtW(dc, L"Ouvrir les réglages des textures", rb, DT_CENTER, h ? cHi : cText, 1);
       RECT rw = NewsWebRect(y); bool hw = g_hover.k == K_NEWSWEB;
       Button(dc, rw, hw);
       TxtW(dc, L"Page Nexus Mods du pack (navigateur)", rw, DT_CENTER, hw ? cHi : cText, 1);
-      RECT ur{ 40, y + 394, UI_W - 40, y + 480 };
+      RECT ur{ 40, y + 394, kCW - 40, y + 480 };
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
       DrawTextW(dc, kNexusUrl, -1, &ur, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS);
       RECT dr{ 16, y + 496, kIR, y + 552 };   // developpeur
       Box(dc, dr, Ref(PANEL_ROW)); Metal(dc, dr, false, 2);
-      SelectObject(dc, fH); TxtW(dc, L"Développeur : Jessy-JNKZ", RECT{ 36, y + 496, UI_W - 30, y + 552 }, DT_LEFT, cHi, 3);
+      SelectObject(dc, fH); TxtW(dc, L"Développeur : Jessy-JNKZ", RECT{ 36, y + 496, kCW - 30, y + 552 }, DT_LEFT, cHi, 3);
       RECT rd = NewsDevRect(y); bool hd = g_hover.k == K_NEWSDEV;
       Button(dc, rd, hd); SelectObject(dc, fL);
       TxtW(dc, L"Page GitHub du développeur (navigateur)", rd, DT_CENTER, hd ? cHi : cText, 1);
-      RECT dur{ 40, y + 656, UI_W - 40, y + 700 };
+      RECT dur{ 40, y + 656, kCW - 40, y + 700 };
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
       DrawTextW(dc, kDevUrl, -1, &dur, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS);
       SelectObject(dc, fL);
     } else if (it.type == IT_CALIB) {   // calibrage de la longueur des bras
       RECT r{ 16, y + 6, kIR, y + kCalH - 6 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
-      SelectObject(dc, fH); Txt(dc, "Longueur des bras", RECT{ 36, y + 10, UI_W - 30, y + 52 }, DT_LEFT, cHi);
+      SelectObject(dc, fH); Txt(dc, "Longueur des bras", RECT{ 36, y + 10, kCW - 30, y + 52 }, DT_LEFT, cHi);
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
       char st[128]; if (g_reach > 0.f && g_standing && g_height > 0.f) snprintf(st, sizeof st, "Calibre : debout, taille %.0f cm, portee %.0f cm", g_height * 100.f, g_reach * 100.f); else if (g_reach > 0.f) snprintf(st, sizeof st, "Calibre : %s, portee %.0f cm", g_standing ? "debout" : "assis", g_reach * 100.f); else snprintf(st, sizeof st, "Non calibre : les bras du personnage gardent leur taille d'origine");
-      DrawTextA(dc, st, -1, &(RECT{ 40, y + 50, UI_W - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
+      DrawTextA(dc, st, -1, &(RECT{ 40, y + 50, kCW - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
       RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CALIB;
       Button(dc, rb, h); SelectObject(dc, fL);
       TxtW(dc, g_reach > 0.f ? L"Refaire le calibrage" : L"Lancer le calibrage", rb, DT_CENTER, h ? cHi : cText, 1);
-    } else if (it.type == IT_CHEAT) {   // triche : points de competence pour essayer les sorts
-      RECT r{ 16, y + 6, kIR, y + kCalH - 6 };
-      Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
-      SelectObject(dc, fH); Txt(dc, it.idx == 1 ? "Performances" : "Triche : competences", RECT{ 36, y + 10, UI_W - 30, y + 52 }, DT_LEFT, cHi);
-      SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT_DIM));
-      DrawTextA(dc, it.idx == 1 ? "Fermez le menu et restez immobile : 30 s, forte vibration a la fin." : "A utiliser en jeu, puis depensez-les dans la fiche de personnage.", -1, &(RECT{ 40, y + 50, UI_W - 40, y + 78 }), DT_LEFT | DT_NOPREFIX);
-      RECT rb = CalBtnRect(y); bool h = g_hover.k == K_CHEAT && g_hover.a == it.idx;
-      Button(dc, rb, h); SelectObject(dc, fL);
-      TxtW(dc, it.idx == 1 ? L"Mesurer les performances" : L"Ajouter 10 points de compétence", rb, DT_CENTER, h ? cHi : cText, 1);
     } else if (it.type == IT_CTLH) {   // titre de section des commandes
       RECT r{ 16, y + 6, kIR, y + kCtlHdrH - 4 };
       Box(dc, r, Ref(PANEL_ROW)); Metal(dc, r, false, 2);
-      SelectObject(dc, fH); TxtW(dc, kCtl[it.idx].txt, RECT{ 36, y + 6, UI_W - 30, y + kCtlHdrH - 4 }, DT_LEFT, cHi, 2); SelectObject(dc, fL);
+      SelectObject(dc, fH); TxtW(dc, kCtl[it.idx].txt, RECT{ 36, y + 6, kCW - 30, y + kCtlHdrH - 4 }, DT_LEFT, cHi, 2); SelectObject(dc, fL);
     } else if (it.type == IT_CTL) {   // une commande : nom a gauche, explication a droite
       RECT r{ 16, y + 3, kIR, y + kCtlH - 3 };
       Box(dc, r, Ref(CELL)); Metal(dc, r, false, 1);
       SelectObject(dc, fM); TxtW(dc, kCtl[it.idx].key, RECT{ 30, y + 3, 270, y + kCtlH - 3 }, DT_LEFT | DT_VCENTER | DT_SINGLELINE, cVal, 2);
-      RECT tr{ 280, y + 6, UI_W - 28, y + kCtlH - 6 };
+      RECT tr{ 280, y + 6, kCW - 28, y + kCtlH - 6 };
       SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT)); SetBkMode(dc, TRANSPARENT);
       RECT mr = tr; DrawTextW(dc, kCtl[it.idx].txt, -1, &mr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT);
       int off = (tr.bottom - tr.top - (mr.bottom - mr.top)) / 2; if (off < 0) off = 0; tr.top += off;
@@ -734,25 +893,58 @@ bool Ui_Render(UINT32* px) {
       SelectObject(dc, fH);
       Txt(dc, G.title, RECT{ 66, y, kIR - 14, y + kRowH }, DT_LEFT, op || h ? cHi : cText);
       SelectObject(dc, fL);
-    } else if (it.type == IT_SUB) {   // sous-titre d'une partie de section (Position, Rotation...)
-      const Group& G = g_groups[it.idx >> 2]; const char* sub = G.seg[it.idx & 3].sub;
-      SelectObject(dc, fS); SIZE sz{}; GetTextExtentPoint32A(dc, sub, (int)strlen(sub), &sz);
-      Txt(dc, sub, RECT{ 44, y + 8, kRx, y + kSubH - 4 }, DT_LEFT, Ref(SILVER));
-      Box(dc, RECT{ 44 + sz.cx + 14, y + kSubH / 2 + 2, kRx, y + kSubH / 2 + 3 }, Ref(SILVER_LO));
+    } else if (it.type == IT_SUB) {   // sous-titre d'une page ou d'une partie de section
+      const char* sub = it.idx < 0 ? it.txt : g_groups[it.idx >> 2].seg[it.idx & 3].sub;
+      const std::wstring w = Wide(sub);
+      SelectObject(dc, fS); SIZE sz{}; GetTextExtentPoint32W(dc, w.c_str(), (int)w.size(), &sz);
+      Txt(dc, sub, RECT{ 30, y + 4, kRx, y + kSubH - 2 }, DT_LEFT, Ref(SILVER));
+      Box(dc, RECT{ 30 + sz.cx + 14, y + kSubH / 2 + 2, kRx, y + kSubH / 2 + 3 }, Ref(SILVER_LO));
+      SelectObject(dc, fL);
+    } else if (it.type == IT_BTN || it.type == IT_LINK || it.type == IT_ADV) {   // bouton large, lien vers une sous-page, repli « avance »
+      RECT rb = WideBtnRect(y);
+      const bool h = it.type == IT_ADV ? g_hover.k == K_ADV : it.type == IT_LINK ? (g_hover.k == K_LINK && g_hover.a == it.idx) : ((g_hover.k == K_CHEAT || g_hover.k == K_RESETALL) && g_hover.a == it.idx);
+      char b[128];
+      if (it.type == IT_ADV) snprintf(b, sizeof b, "%s  Avancé : %s", g_advOpen[g_tab] ? "▾" : "▸", it.txt);
+      else if (it.type == IT_LINK && it.idx == PG_HELD) { if (HeldName()) snprintf(b, sizeof b, "Ajuster : %s  ▸", HeldName()); else snprintf(b, sizeof b, "Ajuster l'arme tenue  ▸"); }
+      else if (it.type == IT_LINK) snprintf(b, sizeof b, "%s  ▸", it.txt);
+      else if (it.idx == 2 && g_confirm == 100) snprintf(b, sizeof b, "Appuie encore pour confirmer");
+      else snprintf(b, sizeof b, "%s", it.txt);
+      if (it.type == IT_ADV) { SelectObject(dc, fM); Txt(dc, b, RECT{ 30, y, kRx, y + kBtnRowH }, DT_LEFT, h ? cHi : Ref(TEXT_DIM)); }
+      else { Button(dc, rb, h); SelectObject(dc, fM); Txt(dc, b, rb, DT_CENTER, h ? cHi : cText); }
+      SelectObject(dc, fL);
+    } else if (it.type == IT_BACK) {
+      RECT rb{ 24, y + 4, 220, y + kBtnRowH - 4 }; const bool h = g_hover.k == K_BACK;
+      Button(dc, rb, h); SelectObject(dc, fM); Txt(dc, "◂  Retour", rb, DT_CENTER, h ? cHi : cText); SelectObject(dc, fL);
+    } else if (it.type == IT_MSG) {
+      SelectObject(dc, fS); Txt(dc, it.txt, RECT{ 30, y, kRx, y + kRowH }, DT_LEFT, Ref(TEXT_DIM)); SelectObject(dc, fL);
+    } else if (it.type == IT_LIVE) {   // mesure en direct : images par seconde et taille rendue
+      int fps = 0, gw = 0, gh = 0; Xr_GetFps(&fps, &gw, &gh);
+      RECT r{ 24, y + 4, kIR - 8, y + kLiveH - 6 }; Box(dc, r, RGB(20, 38, 44)); Frame(dc, r, Ref(CYAN), 2);
+      char b[96]; snprintf(b, sizeof b, "%d images/s", fps);
+      SelectObject(dc, fH); Txt(dc, b, RECT{ r.left, r.top, (r.left + r.right) / 2, r.bottom }, DT_CENTER, cVal);
+      snprintf(b, sizeof b, "%d × %d par œil", gw, gh);
+      Txt(dc, b, RECT{ (r.left + r.right) / 2, r.top, r.right, r.bottom }, DT_CENTER, cVal); SelectObject(dc, fL);
+    } else if (it.type == IT_PRESET) {
+      static const char* kPre[4] = { "Fluide", "Équilibré", "Net", "Perso" };
+      const int cur = CurrentPreset();
+      for (int i = 0; i < 4; ++i) {
+        RECT rb = PresetRect(y, i); const bool h = g_hover.k == K_PRESET && g_hover.a == i, sel = cur == i;
+        Button(dc, rb, h, sel); SelectObject(dc, fM); Txt(dc, kPre[i], rb, DT_CENTER, sel || h ? cHi : cText);
+      }
       SelectObject(dc, fL);
     } else if (it.type == IT_NOTE) {   // remise a 0 des axes d'une partie
       RECT rb = ResetRect(y), db = DefRect(y); bool h = g_hover.k == K_RESET && g_hover.a == it.idx, hd = g_hover.k == K_DEFAULT && g_hover.a == it.idx;
       SelectObject(dc, fS);
-      Txt(dc, "Reinitialiser :", RECT{ 44, y, db.left - 10, y + kRstH }, DT_LEFT, Ref(TEXT_DIM));
+      Txt(dc, "Réinitialiser :", RECT{ 44, y, db.left - 10, y + kRstH }, DT_LEFT, Ref(TEXT_DIM));
       RRect(dc, db, 12, Ref(hd ? CELL_USED : PANEL_ROW), Ref(hd ? CYAN_HI : SILVER_LO), 2);
-      Txt(dc, "Par defaut", db, DT_CENTER, hd ? cHi : cText);
+      Txt(dc, "Par défaut", db, DT_CENTER, hd ? cHi : cText);
       RRect(dc, rb, 12, Ref(h ? CELL_USED : PANEL_ROW), Ref(h ? CYAN_HI : SILVER_LO), 2);
-      Txt(dc, "Remettre a 0", rb, DT_CENTER, h ? cHi : cText);
+      Txt(dc, "Remettre à 0", rb, DT_CENTER, h ? cHi : cText);
       SelectObject(dc, fL);
     } else if (it.type == IT_TEX) {   // pack de textures HD : etat, installation, activation
       const int st = Tex_State();
       wchar_t msg[400]; Tex_Status(msg, 400);
-      RECT nr{ 40, y + 6, UI_W - 40, y + kTexH - 82 };
+      RECT nr{ 40, y + 6, kCW - 40, y + kTexH - 82 };
       SelectObject(dc, fS); SetTextColor(dc, st == TEX_ERROR ? RGB(230, 120, 110) : Ref(TEXT_DIM));
       DrawTextW(dc, msg, -1, &nr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
       SelectObject(dc, fL);
@@ -774,45 +966,60 @@ bool Ui_Render(UINT32* px) {
       static const BYTE kOn[3] = { 22, 104, 128 }, kOnHi[3] = { 34, 132, 160 };
       Button(dc, ro, ho && inst, false, on ? (ho ? kOnHi : kOn) : (ho && inst ? CELL_USED : CELL));
       TxtW(dc, on ? L"Activées : OUI" : L"Activées : NON", ro, DT_CENTER, on ? cHi : Ref(TEXT_DIM), 1);
-    } else {   // ligne de reglage : bascule (pilule) ou curseur [-] ---o--- [+]
+    } else {   // ligne de reglage : bascule (pilule) ou curseur compact [<] valeur [>]
       int i = it.idx; Row& R = g_rows[i];
-      const Group* G = nullptr; for (int g = 0; g < N_GROUPS; ++g) for (int q = 0; q < g_groups[g].nseg; ++q) if (i >= g_groups[g].seg[q].first && i < g_groups[g].seg[q].first + g_groups[g].seg[q].count) G = &g_groups[g];
-      char lb[64]; const char* src = R.label; const char* c = strstr(src, " : ");
-      if (G && G->strip && c) src = c + 3;
-      snprintf(lb, sizeof lb, "%s", src); if (lb[0] >= 'a' && lb[0] <= 'z') lb[0] -= 32;
+      char lb[96];
+      if (it.txt) snprintf(lb, sizeof lb, "%s", it.txt);
+      else {
+        const Group* G = nullptr; for (int g = 0; g < N_GROUPS; ++g) for (int q = 0; q < g_groups[g].nseg; ++q) if (i >= g_groups[g].seg[q].first && i < g_groups[g].seg[q].first + g_groups[g].seg[q].count) G = &g_groups[g];
+        const char* src = R.label; const char* c = strstr(src, " : ");
+        if (G && G->strip && c) src = c + 3;
+        snprintf(lb, sizeof lb, "%s", src); if (lb[0] >= 'a' && lb[0] <= 'z') lb[0] -= 32;
+      }
       const bool hov = (g_hover.k == K_ROW && g_hover.a == i) || g_dragRow == i;
       const int rh = ItemH(it);
-      Box(dc, RECT{ 44, y + rh - 1, kRx, y + rh }, RGB(30, 32, 35));   // filet de separation
+      if (hov) { RECT hl{ 20, y + 1, kRx + 8, y + rh - 1 }; Box(dc, hl, RGB(74, 64, 55)); Frame(dc, hl, Ref(CYAN_HI), 2); }
+      else Box(dc, RECT{ 30, y + rh - 1, kRx, y + rh }, RGB(30, 32, 35));   // filet de separation
+      if (fabsf(R.val - g_def[i]) > 1e-3f) Circle(dc, 32, y + rh / 2, 5, Ref(CYAN_HI), Ref(CYAN), 1);   // different de la valeur d'origine
       SelectObject(dc, fM);
+      const int right = R.toggle ? ToggleRect(y).left - 16 : MinusRect(y).left - 14;
+      Txt(dc, lb, RECT{ 46, y, right, y + rh }, DT_LEFT, hov ? cHi : cText);
+      if (i == FSR0 + 4) {   // prend effet au prochain lancement
+        SIZE sz{}; const std::wstring w = Wide(lb); GetTextExtentPoint32W(dc, w.c_str(), (int)w.size(), &sz);
+        RECT b{ 46 + sz.cx + 12, y + 14, 46 + sz.cx + 118, y + rh - 14 };
+        RRect(dc, b, b.bottom - b.top, Ref(CELL), RGB(217, 164, 65), 2); SelectObject(dc, fS); Txt(dc, "relance", b, DT_CENTER, RGB(217, 164, 65));
+      }
       if (R.toggle) {
         bool on = R.val > 0.5f; RECT p = ToggleRect(y);
-        Txt(dc, lb, RECT{ 44, y, p.left - 16, y + rh }, DT_LEFT, hov ? cHi : cText);
         RRect(dc, p, p.bottom - p.top, on ? Ref(CYAN) : Ref(CELL), on ? Ref(CYAN_HI) : Ref(hov ? SILVER : SILVER_LO), 2);
         int r2 = (p.bottom - p.top) / 2 - 5; int kx = on ? p.right - r2 - 7 : p.left + r2 + 7, ky = (p.top + p.bottom) / 2;
         Circle(dc, kx, ky, r2, Ref(on ? SILVER_HI : SILVER), Ref(SILVER_LO));
-        SelectObject(dc, fS); Txt(dc, on ? "OUI" : "NON", RECT{ on ? p.left + 8 : p.left + 2 * r2 + 12, p.top, on ? p.right - 2 * r2 - 12 : p.right - 8, p.bottom }, DT_CENTER, on ? cHi : Ref(TEXT_DIM));
+        SelectObject(dc, fS); Txt(dc, on ? "OUI" : "NON", RECT{ on ? p.left + 6 : p.left + 2 * r2 + 8, p.top, on ? p.right - 2 * r2 - 8 : p.right - 6, p.bottom }, DT_CENTER, on ? cHi : Ref(TEXT_DIM));
       } else {
         char v[32]; snprintf(v, sizeof v, R.fmt, R.val);
-        Txt(dc, lb, RECT{ 44, y + 4, kRx - 190, y + 38 }, DT_LEFT, hov ? cHi : cText);
-        SelectObject(dc, fH); Txt(dc, v, RECT{ kRx - 190, y + 4, kRx, y + 38 }, DT_RIGHT, cVal);
+        SelectObject(dc, fH); Txt(dc, v, RECT{ MinusRect(y).right, y + 2, PlusRect(y).left, y + rh - 14 }, DT_CENTER, cVal);
         for (int b = 0; b < 2; ++b) {
           bool h = g_hover.k == K_ROW && g_hover.a == i && g_hover.b == b; RECT rr = b ? PlusRect(y) : MinusRect(y);
           RRect(dc, rr, 12, Ref(h ? CELL_USED : PANEL_ROW), Ref(h ? CYAN_HI : SILVER_LO), 2);
-          SelectObject(dc, fH); Txt(dc, b ? "+" : "-", rr, DT_CENTER, h ? cHi : cText);
+          SelectObject(dc, fH); Txt(dc, b ? "›" : "‹", rr, DT_CENTER, h ? cHi : cText);
         }
         RECT tr = TrackRect(y); float t = (R.val - R.mn) / (R.mx - R.mn); t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
-        RRect(dc, tr, tr.bottom - tr.top, Ref(CELL), Ref(SILVER_LO), 1);
-        int fw = (int)((tr.right - tr.left - 4) * t);
-        if (fw > 6) { RECT f{ tr.left + 2, tr.top + 2, tr.left + 2 + fw, tr.bottom - 2 }; RRect(dc, f, f.bottom - f.top, Ref(CYAN), Ref(CYAN), 1); }
-        if (R.mn < 0.f && R.mx > 0.f) { int zx = tr.left + (int)((tr.right - tr.left) * (-R.mn / (R.mx - R.mn))); Box(dc, RECT{ zx - 1, tr.top - 5, zx + 1, tr.bottom + 5 }, Ref(SILVER)); }   // repere du zero
-        int tx = tr.left + (int)((tr.right - tr.left) * t), ty = (tr.top + tr.bottom) / 2;
-        if (hov) Circle(dc, tx, ty, 21, RGB(24, 70, 84), RGB(24, 70, 84));   // halo
-        Circle(dc, tx, ty, 15, Ref(hov ? SILVER_HI : SILVER), Ref(hov ? CYAN_HI : SILVER_LO), 3);
-        Circle(dc, tx, ty, 5, Ref(CYAN), Ref(CYAN), 1);
+        Box(dc, tr, Ref(CELL));
+        Box(dc, RECT{ tr.left, tr.top, tr.left + (int)((tr.right - tr.left) * t), tr.bottom }, Ref(hov ? CYAN_HI : CYAN));
+        if (R.mn < 0.f && R.mx > 0.f) { int zx = tr.left + (int)((tr.right - tr.left) * (-R.mn / (R.mx - R.mn))); Box(dc, RECT{ zx - 1, tr.top - 3, zx + 1, tr.bottom + 3 }, Ref(SILVER)); }   // repere du zero
       }
       SelectObject(dc, fL);
     }
   }
+  SetViewportOrgEx(dc, 0, 0, nullptr);
+  {   // aide du reglage pointe, puis boutons du bas
+    Box(dc, RECT{ kSX + 16, kBot + 6, UI_W - 24, kBot + 8 }, Ref(CYAN));
+    RECT hr{ kSX + 20, kBot + 12, UI_W - 24, kBot + 82 };
+    SelectObject(dc, fS); SetTextColor(dc, Ref(TEXT));
+    DrawTextW(dc, HelpText().c_str(), -1, &hr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, fL);
+  }
+  if (HasDefaults()) { const bool h = g_hover.k == K_PAGEDEF; RECT b = DefPageRect(); Button(dc, b, h); Txt(dc, g_confirm == g_tab ? "Confirmer ?" : "Valeurs d'origine", b, DT_CENTER, h ? cHi : cText); }
   if (!g_allowed) { bool hc = g_hover.k == K_CLOSE; RECT cb = CloseRect();
   Button(dc, cb, hc, hc);
   Txt(dc, "Fermer", cb, DT_CENTER, hc ? cHi : cText); }

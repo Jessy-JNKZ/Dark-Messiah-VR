@@ -615,6 +615,23 @@ static bool SameHud(const D3DLOCKED_RECT& lr, const HudKey& key, bool kept) {
   if (total >= 200) { Log("HUD inventaire : %u images reprises sur %u", reused, total); total = reused = 0; }
   return same;
 }
+// Messages du jeu a montrer quand le HUD est masque : on ne garde que ceux qui contiennent reellement du texte.
+static int HintsWithText(const D3DLOCKED_RECT& lr, int (*out)[4], int max) {
+  int r[2][4]; const int n = View_HintRects(r, 2); int k = 0;
+  for (int i = 0; i < n && k < max; ++i) {
+    int lit = 0;
+    for (int y = r[i][1] > 0 ? r[i][1] : 0; y < r[i][3] && y < (int)g_h && lit < 40; y += 2) {
+      const unsigned char* p = (const unsigned char*)lr.pBits + (size_t)y * lr.Pitch;
+      for (int x = r[i][0] > 0 ? r[i][0] : 0; x < r[i][2] && x < (int)g_w; x += 2)
+        if (p[x*4] > 110 || p[x*4+1] > 110 || p[x*4+2] > 110) ++lit;
+    }
+    if (lit >= 40) memcpy(out[k++], r[i], sizeof r[i]);
+  }
+  return k;
+}
+static void DrawHints(const D3DLOCKED_RECT& lr, const int (*r)[4], int n) {
+  for (int i = 0; i < n; ++i) dmvr::TipDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, r[i]);
+}
 static void UploadHud(const D3DLOCKED_RECT& lr) {
   const bool kept = g_hudKept; g_hudKept = false;
   if (InterlockedExchange(&g_hudDumpReq, 0)) DumpHud(lr);
@@ -642,7 +659,13 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     }
   }
   // En jeu, le HUD du jeu est entierement masque : l'image vide (7,5 Mo) n'est envoyee qu'une fois, pas a chaque paire.
+  int hint[2][4];
+  const int nHint = g_beltGrab && !g_gameBars ? HintsWithText(lr, hint, 2) : 0;
   if (g_beltGrab && !g_gameBars && !(HeavyBarOn() && g_heavyCharge >= 0.f)) {
+    if (nHint) {   // message de quete : seul element du HUD du jeu repris, sur une fenetre opaque
+      memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4); DrawHints(lr, hint, nHint);
+      g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0); g_hudBlank = false; return;
+    }
     if (!g_hudBlank) { memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4); g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0); g_hudBlank = true; }
     return;
   }
@@ -653,6 +676,7 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     if (hideRaw || (HeavyBarOn() && g_heavyCharge >= 0.f)) {   // HUD du jeu masque en jeu et/ou indicateur : copie puis retouches
       if (hideRaw) memset(g_hudTmp.data(), 0, (size_t)g_w * g_h * 4);
       else for (UINT y = 0; y < g_h; ++y) memcpy(&g_hudTmp[(size_t)y * g_w], (const BYTE*)lr.pBits + (size_t)y * lr.Pitch, g_w * 4);
+      DrawHints(lr, hint, nHint);
       DrawHeavy(g_hudTmp.data());
       g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0);
     } else g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, lr.pBits, (UINT)lr.Pitch, 0);
@@ -664,6 +688,12 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
   if (keepable) {
     key.w = g_w; key.h = g_h; key.bright = g_hudBright; key.opacity = g_hudOpacity; key.alphaMode = g_alphaMode; key.parry = g_parryOn;
     memcpy(key.cells, g_invCells, sizeof key.cells);
+    // En combat le HUD bouge a chaque image : tout recomposer a 72 Hz coutait la moitie de la fluidite. Au plus 20 fois par seconde
+    // (ni comparaison ni composition entre deux), sauf changement d'objets, d'infobulle ou de reglage.
+    static HudKey shown; static DWORD composedT = 0;
+    const DWORD now = GetTickCount();
+    if (kept && !g_hudLutDirty && now - composedT < 50 && !memcmp(&shown, &key, sizeof key)) { g_hudKept = true; return; }
+    composedT = now; memcpy(&shown, &key, sizeof key);
     if (SameHud(lr, key, kept && !g_hudLutDirty)) { g_hudKept = true; return; }
   }
   if (g_hudLutDirty) BuildHudLut(g_alphaMode == 1);
@@ -698,6 +728,7 @@ static void UploadHud(const D3DLOCKED_RECT& lr) {
     dmvr::InvDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, g_invCells, tone);
     for (int i = 0; i < key.nTips; ++i) dmvr::TipDraw((const unsigned char*)lr.pBits, (int)lr.Pitch, g_hudTmp.data(), (int)g_w, (int)g_h, key.tips[i]);
   }
+  if (hide) DrawHints(lr, hint, nHint);
   DrawHeavy(g_hudTmp.data());
   g_ctx->UpdateSubresource(g_hudTex.Get(), 0, nullptr, g_hudTmp.data(), g_w * 4, 0);
   g_hudKept = keepable;
@@ -726,8 +757,10 @@ static void DrawLens(int eye, const StereoEye& se, const D3DLOCKED_RECT& bits) {
   const float cx = (0.5f + 0.5f * (cx3 / -cz3) / tanf(se.hh)) * W, cy = (0.5f - 0.5f * (cy3 / -cz3) / tanf(se.hv)) * H;
   const float kPower = Input_LensPower();                                    // grossissement
   const float R = tanf(9.5f * 0.0174533f) / tanf(se.hh) * 0.5f * W;          // rayon du verre : 9,5 degres
-  static std::vector<unsigned char> frame; static int S = 0; static float frameR = 0.f;   // monture, redessinee si la taille change
-  if (fabsf(R - frameR) > 0.5f) { frameR = R; S = lens::Frame(R, frame); }
+  static std::vector<unsigned char> frame; static int S = 0, frameP = -1; static float frameR = 0.f;   // monture, redessinee si la taille ou le zoom change
+  const float zoomT = logf(kPower / LENS_MIN) / logf(LENS_MAX / LENS_MIN);   // 0..1, echelle log : suit le stick regulierement
+  const int pw = (int)(kPower * 100.f + 0.5f);
+  if (fabsf(R - frameR) > 0.5f || pw != frameP) { frameR = R; frameP = pw; S = lens::Frame(R, frame, zoomT * 1.5707963f); }   // un quart de tour sur toute la course, comme la bague d'une lunette
   const int left = (int)floorf(cx - S * 0.5f + 0.5f), top = (int)floorf(cy - S * 0.5f + 0.5f);
   // L'image grossie vient de l'oeil DROIT pour les deux yeux : vu de l'oeil gauche, l'arc et le bras passent devant la cible.
   // (l'oeil gauche, traite avant le droit, reprend celle de la paire precedente)
@@ -770,6 +803,27 @@ static void DrawLens(int eye, const StereoEye& se, const D3DLOCKED_RECT& bits) {
   }
   const D3D11_BOX box = { (UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1 };
   g_ctx->UpdateSubresource(g_eyeTex[eye].Get(), 0, &box, buf.data(), (UINT)(x1-x0) * 4, 0);
+  // barre de zoom a droite de la monture, centree sur la loupe
+  static std::vector<unsigned char> bar; static int bw = 0, bh = 0; static float barR = 0.f; static int barP = -1;
+  if (pw != barP || fabsf(R - barR) > 0.5f) {
+    barP = pw; barR = R;
+    lens::ZoomBar(R, zoomT, kPower, bar, bw, bh);
+  }
+  const int bl = (int)floorf(cx + R * 1.28f + 0.5f), bt = (int)floorf(cy - R * 0.65f - (bh - R * 1.3f - 14.f) * 0.25f - 2.f + 0.5f);
+  const int u0 = bl > 0 ? bl : 0, u1 = bl + bw < W ? bl + bw : W, v0 = bt > 0 ? bt : 0, v1 = bt + bh < H ? bt + bh : H;
+  if (u1 <= u0 || v1 <= v0) return;
+  static std::vector<unsigned char> bb; bb.resize((size_t)(u1-u0) * (v1-v0) * 4);
+  for (int y = v0; y < v1; ++y) {
+    const unsigned char* row = src + (size_t)y * bits.Pitch;
+    unsigned char* d = bb.data() + (size_t)(y-v0) * (u1-u0) * 4;
+    for (int x = u0; x < u1; ++x, d += 4) {
+      const unsigned char* o = &bar[((size_t)(y-bt) * bw + (x-bl)) * 4];
+      for (int c = 0; c < 3; ++c) { const int v = o[c] + (row[x*4 + c] * (255 - o[3]) + 127) / 255; d[c] = (unsigned char)(v > 255 ? 255 : v); }
+      d[3] = 255;
+    }
+  }
+  const D3D11_BOX bbox = { (UINT)u0, (UINT)v0, 0, (UINT)u1, (UINT)v1, 1 };
+  g_ctx->UpdateSubresource(g_eyeTex[eye].Get(), 0, &bbox, bb.data(), (UINT)(u1-u0) * 4, 0);
 }
 
 void Bridge_OnFrame(IDirect3DDevice9* dev, bool /*deviceIsEx*/) {
